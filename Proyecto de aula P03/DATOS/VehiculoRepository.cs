@@ -44,6 +44,11 @@ namespace DATOS
 
         public void Modificar(Vehiculo vehiculo)
         {
+            Modificar(vehiculo, false);
+        }
+
+        public void Modificar(Vehiculo vehiculo, bool conservarPropietario)
+        {
             if (vehiculo.Cliente == null || string.IsNullOrWhiteSpace(vehiculo.Cliente.Cedula))
                 throw new ArgumentException("Debe seleccionar un cliente válido para el vehículo.");
 
@@ -57,7 +62,21 @@ namespace DATOS
                 using (OracleTransaction transaccion = conexion.BeginTransaction())
                 {
                     comando.Transaction = transaccion;
-                    try { comando.ExecuteNonQuery(); transaccion.Commit(); }
+                    try
+                    {
+                        if (conservarPropietario)
+                        {
+                            using (var propietario = new OracleCommand(@"SELECT CLIENTE_CEDULA FROM TALLER.VEHICULO
+                                WHERE PLACA = :placa FOR UPDATE", conexion) { Transaction = transaccion, BindByName = true })
+                            {
+                                propietario.Parameters.Add("placa", OracleDbType.Varchar2, 6).Value = vehiculo.Placa.Trim();
+                                if (!string.Equals(Convert.ToString(propietario.ExecuteScalar()).Trim(), vehiculo.Cliente.Cedula.Trim(), StringComparison.Ordinal))
+                                    throw new InvalidOperationException("El propietario cambió. Actualiza el vehículo antes de editarlo.");
+                            }
+                        }
+                        comando.ExecuteNonQuery();
+                        transaccion.Commit();
+                    }
                     catch { transaccion.Rollback(); throw; }
                 }
             }

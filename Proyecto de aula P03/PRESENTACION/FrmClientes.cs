@@ -33,6 +33,7 @@ namespace PRESENTACION
             btnGuardar.Click += Guardar_Click;
             btnNuevo.Click += (s, e) => LimpiarFormulario();
             btnEliminar.Click += Eliminar_Click;
+            btnEliminar.Visible = SesionActual.EsAdministrador;
             txtBuscar.TextChanged += (s, e) => AplicarBusqueda();
             grid.CellClick += (s, e) => Grid_SelectionChanged(s, EventArgs.Empty);
             EstiloUI.ConectarTabla(grid);

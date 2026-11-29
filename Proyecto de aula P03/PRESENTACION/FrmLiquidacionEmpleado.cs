@@ -344,6 +344,11 @@ namespace PRESENTACION
             int id = (int)gridHistorial.SelectedRows[0].Tag;
             LiquidacionEmpleado p = servicio.BuscarLiquidacion(Seleccionado.Cedula, id);
             if (p == null) throw new InvalidOperationException("La liquidación seleccionada ya no está disponible.");
+            MostrarDetalleHistorico(p);
+        }
+
+        private void MostrarDetalleHistorico(LiquidacionEmpleado p)
+        {
             cargando = true;
             try
             {
@@ -382,19 +387,29 @@ namespace PRESENTACION
                 txtDiasObra.Text = p.DiasRestantesObra.ToString(Cultura);
                 txtSoporteObra.Text = p.SoporteObra;
                 gridPeriodos.Rows.Clear();
-                foreach (PeriodoLaboral periodo in p.Periodos)
-                {
-                    string fechas = periodo.Desde.ToString("dd/MM/yyyy") + " al " + periodo.Hasta.ToString("dd/MM/yyyy");
-                    string concepto = periodo.EsPrima ? "Prima de servicios" : "Cesantías";
-                    decimal? diasCausados = p.Conceptos.FirstOrDefault(c => c.Concepto == concepto && c.Periodo == fechas)?.Dias;
-                    MostrarPeriodo(periodo, diasCausados + periodo.DiasExcluidos);
-                }
+                MostrarPeriodosHistoricos(p);
                 gridPartidas.Rows.Clear();
                 foreach (PartidaLaboral partida in p.Partidas)
                     gridPartidas.Rows.Add(LiquidacionEmpleadoService.NombrePartida(partida.Tipo), partida.Soporte, Numero(partida.Valor));
                 MostrarResultado(p);
             }
             finally { cargando = false; }
+        }
+
+        private void MostrarPeriodosHistoricos(LiquidacionEmpleado p)
+        {
+            // En v1 y v2 se guardó un concepto principal por período, en orden por fecha y tipo.
+            // La etiqueta del concepto conserva el separador de fechas del equipo que guardó el registro.
+            var periodos = p.Periodos.OrderBy(periodo => periodo.Desde).ThenBy(periodo => periodo.EsPrima).ToArray();
+            var conceptos = p.Conceptos.Where(c => c.Concepto == "Prima de servicios" || c.Concepto == "Cesantías").ToArray();
+            for (int i = 0; i < periodos.Length; i++)
+            {
+                PeriodoLaboral periodo = periodos[i];
+                string nombre = periodo.EsPrima ? "Prima de servicios" : "Cesantías";
+                decimal? diasCausados = conceptos.Length == periodos.Length && conceptos[i].Concepto == nombre
+                    ? conceptos[i].Dias : null;
+                MostrarPeriodo(periodo, diasCausados + periodo.DiasExcluidos);
+            }
         }
 
         private void MostrarResultado(LiquidacionEmpleado datos)

@@ -11,16 +11,7 @@ namespace LOGICA
         public const string Version = "CO-CST-30-360-v2";
         private const decimal Maximo = 999999999999999.99m;
 
-        public static bool PuedeAcceder
-        {
-            get
-            {
-                Empleado actor = SesionActual.Empleado;
-                return actor?.Activo == true && !SesionActual.EsRespaldo &&
-                    !string.IsNullOrWhiteSpace(actor.Cedula) &&
-                    string.Equals(actor.Cargo?.NombreCargo?.Trim(), "Administrador", StringComparison.OrdinalIgnoreCase);
-            }
-        }
+        public static bool PuedeAcceder => SesionActual.EsAdministrador;
 
         public List<Empleado> ConsultarEmpleados()
         {
@@ -314,8 +305,7 @@ namespace LOGICA
 
         private static string ExigirAdministrador()
         {
-            if (!PuedeAcceder) throw new UnauthorizedAccessException("Solo un administrador activo registrado puede acceder a liquidaciones laborales.");
-            return SesionActual.Empleado.Cedula.Trim();
+            return SesionActual.ExigirAdministrador().Cedula.Trim();
         }
 
         private static EmpleadoService ServicioEmpleados() => new EmpleadoService(new EmpleadoRepository(), new CargoRepository());

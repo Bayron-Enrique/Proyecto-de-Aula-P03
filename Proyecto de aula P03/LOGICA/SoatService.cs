@@ -23,6 +23,7 @@ namespace LOGICA
         {
             try
             {
+                SesionActual.VerificarEmpleado();
                 // Numero del SOAT
                 if (string.IsNullOrWhiteSpace(numeroSoat))
                 {
@@ -99,6 +100,7 @@ namespace LOGICA
 
         public Soat BuscarId(int soatId)
         {
+            SesionActual.VerificarEmpleado();
             return repositorio.BuscarId(soatId);
         }
 
@@ -107,6 +109,7 @@ namespace LOGICA
         {
             try
             {
+                SesionActual.VerificarEmpleado();
                 Soat soat = BuscarId(soatId);
                 if (soat == null)
                 {
@@ -158,6 +161,7 @@ namespace LOGICA
 
         public List<Soat> Consultar()
         {
+            SesionActual.VerificarEmpleado();
             return repositorio.Consultar();
         }
 
@@ -165,6 +169,7 @@ namespace LOGICA
         {
             try
             {
+                SesionActual.ExigirAdministrador();
                 Soat soat = BuscarId(soatId);
 
                 if (soat == null)

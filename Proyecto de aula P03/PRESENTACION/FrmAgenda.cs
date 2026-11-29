@@ -284,7 +284,7 @@ namespace PRESENTACION
             try
             {
                 vehiculos = vehiculoService.Consultar();
-                empleados = empleadoService.Consultar().Where(e => e.Activo).ToList();
+                empleados = empleadoService.ConsultarParaAsignacion();
                 servicios = articuloService.Consultar().OfType<Servicio>().ToList();
                 cmbVehiculo.DataSource = vehiculos.Select(v => new OpcionVehiculo(v)).ToList();
                 cmbVehiculo.DisplayMember = "Texto"; cmbVehiculo.ValueMember = "Placa";

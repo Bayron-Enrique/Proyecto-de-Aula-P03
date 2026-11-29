@@ -46,6 +46,7 @@ namespace PRESENTACION
             btnNuevo.Click += (s, e) => LimpiarFormulario();
             btnEliminar.Click += Eliminar_Click;
             btnProveedores.Click += GestionarProveedores_Click;
+            editorArticulo.Visible = SesionActual.EsAdministrador;
             cmbTipo.SelectedIndexChanged += (s, e) => ConfigurarCamposTipo();
             txtBuscar.TextChanged += (s, e) => AplicarFiltro();
             cmbFiltroTipo.SelectedIndexChanged += (s, e) => AplicarFiltro();
@@ -61,7 +62,7 @@ namespace PRESENTACION
             try
             {
                 articulos = articuloService.Consultar();
-                CargarProveedores();
+                if (SesionActual.EsAdministrador) CargarProveedores();
                 AplicarFiltro();
             }
             catch (Exception ex)
@@ -196,6 +197,12 @@ namespace PRESENTACION
 
         private void GestionarProveedores_Click(object sender, EventArgs e)
         {
+            try { SesionActual.ExigirAdministrador(); }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, ex.Message, "Acceso a proveedores", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
             using (var formulario = new FrmProveedores()) formulario.ShowDialog(this);
             CargarProveedores();
         }

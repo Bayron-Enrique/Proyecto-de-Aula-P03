@@ -139,6 +139,21 @@ namespace LOGICA
             return clientes.BuscarPorTelegramChatId(chatId);
         }
 
+        public List<Vehiculo> ConsultarVehiculosVinculados(long chatId)
+        {
+            Cliente cliente = BuscarClienteVinculado(chatId);
+            if (cliente == null) return new List<Vehiculo>();
+            return new VehiculoService(new VehiculoRepository(), clientes).ConsultarParaClienteVinculado(cliente.Cedula);
+        }
+
+        public List<Agenda> ConsultarCitasVinculadas(long chatId)
+        {
+            Cliente cliente = BuscarClienteVinculado(chatId);
+            if (cliente == null) return new List<Agenda>();
+            return new AgendaService(new AgendaRepository(), clientes, new VehiculoRepository(), new EmpleadoRepository(),
+                new ArticuloRepository()).ConsultarParaClienteVinculado(cliente.Cedula);
+        }
+
         private static string CrearCodigo()
         {
             // Genera un número aleatorio de seis cifras para el correo.

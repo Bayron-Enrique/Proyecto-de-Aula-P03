@@ -326,7 +326,7 @@ namespace PRESENTACION
             cabecera.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110)); cabecera.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
             cabecera.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110)); cabecera.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
             for (int i = 0; i < 4; i++) cabecera.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
-            cmbTipo = CrearCombo(); cmbTipo.Items.AddRange(new object[] { "VENTA", "COTIZACION" }); cmbTipo.SelectedIndex = 0; cmbTipo.SelectedIndexChanged += (s, e) => FiltrarAgendasVehiculo();
+            cmbTipo = CrearCombo(); cmbTipo.Items.AddRange(SesionActual.EsAdministrador ? new object[] { "VENTA", "COTIZACION" } : new object[] { "COTIZACION" }); cmbTipo.SelectedIndex = 0; cmbTipo.SelectedIndexChanged += (s, e) => FiltrarAgendasVehiculo();
             cmbCliente = CrearCombo(); cmbCliente.SelectedIndexChanged += (s, e) => FiltrarVehiculosCliente();
             cmbEmpleado = CrearCombo(); cmbVehiculo = CrearCombo(); cmbVehiculo.SelectedIndexChanged += (s, e) => FiltrarAgendasVehiculo();
             cmbAgenda = CrearCombo(); cmbEstadoPago = CrearCombo(); cmbEstadoPago.Items.AddRange(new object[] { "Pendiente", "Pagada" }); cmbEstadoPago.SelectedItem = "Pendiente";
@@ -352,6 +352,7 @@ namespace PRESENTACION
             cmbArticulo = CrearCombo(); cmbArticulo.Dock = DockStyle.None; cmbArticulo.Width = 260;
             nudCantidad = new NumericUpDown { Minimum = 1, Maximum = 1000000, Value = 1, Width = 90, DecimalPlaces = 0, ThousandsSeparator = true };
             nudDescuento = new NumericUpDown { Minimum = 0, Maximum = 99999999.99M, Value = 0, Width = 130, DecimalPlaces = 2, ThousandsSeparator = true };
+            nudDescuento.Enabled = cmbEstadoPago.Enabled = SesionActual.EsAdministrador;
             var btnAgregar = CrearBoton("Agregar ítem", 118); var btnQuitar = CrearBoton("Quitar ítem", 108);
             btnAgregar.Click += AgregarItem_Click; btnQuitar.Click += QuitarItem_Click;
             accionesDetalle.Controls.Add(new Label { Text = "Artículo:", AutoSize = true, Padding = new Padding(0, 7, 0, 0) });
@@ -390,6 +391,7 @@ namespace PRESENTACION
             var barra = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 44, Padding = new Padding(12, 4, 0, 3), BackColor = Color.White };
             var btnActualizar = CrearBoton("Actualizar", 110); var btnConvertir = CrearBoton("Convertir cotización en venta", 240);
             var btnAnular = CrearBoton("Anular documento", 160);
+            btnAnular.Visible = btnConvertir.Visible = SesionActual.EsAdministrador;
             btnActualizar.Click += (s, e) => CargarHistorial(); btnConvertir.Click += Convertir_Click; btnAnular.Click += Anular_Click;
             barra.Controls.Add(btnActualizar); barra.Controls.Add(btnConvertir); barra.Controls.Add(btnAnular); tab.Controls.Add(barra);
             gridHistorial = CrearGrid();
@@ -419,7 +421,7 @@ namespace PRESENTACION
                 etapa = "consultar clientes";
                 clientes = clienteService.Consultar();
                 etapa = "consultar empleados";
-                empleados = empleadoService.Consultar().Where(e => e.Activo).ToList();
+                empleados = empleadoService.ConsultarParaAsignacion();
                 etapa = "consultar vehículos";
                 vehiculos = vehiculoService.Consultar();
                 etapa = "enlazar clientes";
@@ -658,11 +660,13 @@ namespace PRESENTACION
 
         private void CargarHistorial(bool actualizarOpciones = false)
         {
+            gridHistorial.DataSource = null;
+            facturas.Clear();
             gridDetalles.DataSource = null;
             lblDetalleDocumento.Text = "Selecciona un documento para consultar sus líneas.";
             try
             {
-                facturas = facturaService.Consultar();
+                facturas = facturaService.ConsultarHistorialPermitido();
                 gridHistorial.DataSource = facturas.OrderByDescending(f => f.Fecha).Select(FacturaFila.Crear).ToList();
                 if (actualizarOpciones) CargarArticulosYCitas();
             }
@@ -672,10 +676,21 @@ namespace PRESENTACION
         private void Historial_SelectionChanged(object sender, EventArgs e)
         {
             if (gridHistorial.SelectedRows.Count == 0) return;
-            Factura factura = (gridHistorial.SelectedRows[0].DataBoundItem as FacturaFila)?.Original;
-            if (factura == null) return;
-            gridDetalles.DataSource = factura.Detalles.Select(LineaHistorial.Crear).ToList();
-            lblDetalleDocumento.Text = "Documento " + factura.FacturaID + " · " + factura.TipoDocumento + " · Domicilio: " + (factura.Domicilio ? factura.DireccionDomicilio : "No") + (factura.AgendaID.HasValue ? " · Cita: " + factura.AgendaID : "");
+            Factura seleccion = (gridHistorial.SelectedRows[0].DataBoundItem as FacturaFila)?.Original;
+            if (seleccion == null) return;
+            gridDetalles.DataSource = null;
+            try
+            {
+                Factura factura = facturaService.BuscarId(seleccion.FacturaID);
+                if (factura == null)
+                {
+                    lblDetalleDocumento.Text = "El documento ya no está disponible para tu perfil.";
+                    return;
+                }
+                gridDetalles.DataSource = factura.Detalles.Select(LineaHistorial.Crear).ToList();
+                lblDetalleDocumento.Text = "Documento " + factura.FacturaID + " · " + factura.TipoDocumento + " · Domicilio: " + (factura.Domicilio ? factura.DireccionDomicilio : "No") + (factura.AgendaID.HasValue ? " · Cita: " + factura.AgendaID : "");
+            }
+            catch (Exception ex) { lblDetalleDocumento.Text = ex.Message; }
         }
 
         private void Convertir_Click(object sender, EventArgs e)

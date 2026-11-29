@@ -2,12 +2,13 @@ using DATOS;
 using ENTIDADES;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace LOGICA
 {
     public class ArticuloService
     {
-        public int TotalArticulos() { return repositorio.Contar(); }
+        public int TotalArticulos() { SesionActual.VerificarEmpleado(); return repositorio.Contar(); }
         private readonly ArticuloRepository repositorio;
         private readonly ProveedorRepository proveedorRepositorio;
 
@@ -22,6 +23,7 @@ namespace LOGICA
         {
             try
             {
+                SesionActual.ExigirAdministrador();
                 string error = Validar(nombre, precio, porcentajeIVA, tipoArticulo, cantidad, descripcion, duracion, nitProveedor);
                 if (error != null) return error;
                 Proveedor proveedor;
@@ -44,6 +46,7 @@ namespace LOGICA
         {
             try
             {
+                SesionActual.ExigirAdministrador();
                 Articulo actual = repositorio.BuscarId(articuloId);
                 if (actual == null) return "No se encontró el artículo para modificar.";
                 if ((actual is Repuesto) != string.Equals(tipoArticulo, "Repuesto", StringComparison.OrdinalIgnoreCase) && repositorio.TieneMovimientos(articuloId))
@@ -68,18 +71,26 @@ namespace LOGICA
 
         public Articulo BuscarId(int articuloId)
         {
+            SesionActual.VerificarEmpleado();
             return repositorio.BuscarId(articuloId);
         }
 
         public List<Articulo> Consultar()
         {
+            SesionActual.VerificarEmpleado();
             return repositorio.Consultar();
+        }
+
+        public List<Servicio> ConsultarCatalogoPublico()
+        {
+            return repositorio.Consultar().OfType<Servicio>().ToList();
         }
 
         public string Eliminar(int articuloId)
         {
             try
             {
+                SesionActual.ExigirAdministrador();
                 if (repositorio.BuscarId(articuloId) == null) return "No se encontró el artículo.";
                 repositorio.Eliminar(articuloId);
                 return "El artículo se eliminó correctamente.";

@@ -32,6 +32,32 @@ namespace DATOS
                 SEXO, TELEFONO, DIRECCION, CORREOELECTRONICO)
             VALUES (:cedula, :primerNombre, :segundoNombre, :primerApellido, :segundoApellido, :sexo, :telefono, :direccion, :correo)";
 
+        protected static void EjecutarConProteccionAdministradores(OracleCommand operacion)
+        {
+            OracleConnection conexion = operacion.Connection;
+            using (OracleTransaction transaccion = conexion.BeginTransaction())
+            {
+                // Ambos repositorios bloquean en el mismo orden y verifican antes de confirmar.
+                using (var bloqueo = new OracleCommand("LOCK TABLE TALLER.CARGO, TALLER.EMPLEADO IN SHARE ROW EXCLUSIVE MODE", conexion))
+                {
+                    bloqueo.Transaction = transaccion;
+                    bloqueo.ExecuteNonQuery();
+                }
+                using (var contar = new OracleCommand(@"SELECT COUNT(*) FROM TALLER.EMPLEADO E
+                    JOIN TALLER.CARGO C ON C.CARGOID = E.CARGO_CARGOID
+                    WHERE E.ACTIVO = 'S' AND UPPER(TRIM(C.NOMBRECARGO)) = 'ADMINISTRADOR'", conexion))
+                {
+                    contar.Transaction = transaccion;
+                    int antes = Convert.ToInt32(contar.ExecuteScalar());
+                    operacion.Transaction = transaccion;
+                    operacion.ExecuteNonQuery();
+                    if (antes > 0 && Convert.ToInt32(contar.ExecuteScalar()) == 0)
+                        throw new InvalidOperationException("El taller debe conservar al menos un administrador activo.");
+                }
+                transaccion.Commit();
+            }
+        }
+
         // Serializa altas/bajas de roles para no perder ni duplicar la identidad compartida.
         protected static void BloquearIdentidades(OracleConnection con, OracleTransaction tx)
         {

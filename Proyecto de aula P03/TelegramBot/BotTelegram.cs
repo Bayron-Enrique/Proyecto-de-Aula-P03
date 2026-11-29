@@ -19,8 +19,6 @@ namespace TelegramBot
     {
         private readonly TelegramBotClient cliente;
         private readonly VinculacionTelegramService vinculacion;
-        private readonly AgendaService agendaService;
-        private readonly VehiculoService vehiculoService;
         // Guarda en qué paso está cada chat: cédula o código.
         private readonly List<Conversacion> conversaciones = new List<Conversacion>();
         private readonly object candadoConversaciones = new object();
@@ -31,11 +29,7 @@ namespace TelegramBot
                 throw new ArgumentException("El token de Telegram es obligatorio.", "token");
 
             var clientes = new ClienteRepository();
-            var vehiculos = new VehiculoRepository();
             vinculacion = new VinculacionTelegramService(clientes, new Email());
-            agendaService = new AgendaService(new AgendaRepository(), clientes, vehiculos,
-                new EmpleadoRepository(), new ArticuloRepository());
-            vehiculoService = new VehiculoService(vehiculos, clientes);
             cliente = new TelegramBotClient(token);
         }
 
@@ -204,7 +198,7 @@ namespace TelegramBot
             {
                 if (accion == AccionConsulta.Vehiculos)
                 {
-                    var vehiculos = vehiculoService.ConsultarPorClienteCedula(clienteVinculado.Cedula);
+                    var vehiculos = vinculacion.ConsultarVehiculosVinculados(chatId);
                     string texto = vehiculos.Count == 0
                         ? "No encontramos vehículos asociados a tu cuenta."
                         : "Tus vehículos:\n" + string.Join("\n", vehiculos.Select(v =>
@@ -213,7 +207,7 @@ namespace TelegramBot
                     return;
                 }
 
-                var citas = agendaService.ConsultarPorClienteCedula(clienteVinculado.Cedula)
+                var citas = vinculacion.ConsultarCitasVinculadas(chatId)
                     .OrderByDescending(c => c.Fecha).ToList();
                 string respuesta = citas.Count == 0
                     ? "No encontramos citas asociadas a tus vehículos."
@@ -309,7 +303,7 @@ namespace TelegramBot
             try
             {
                 var articulos = new ArticuloService(new ArticuloRepository(), new ProveedorRepository())
-                    .Consultar().OfType<Servicio>().OrderBy(servicio => servicio.Nombre).ToList();
+                    .ConsultarCatalogoPublico().OrderBy(servicio => servicio.Nombre).ToList();
                 if (articulos.Count == 0) return "Por ahora no hay servicios registrados.";
 
                 return "Servicios disponibles:\n" + string.Join("\n", articulos.Select(servicio =>

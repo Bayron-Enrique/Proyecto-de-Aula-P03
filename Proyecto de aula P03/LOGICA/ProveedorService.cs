@@ -18,6 +18,7 @@ namespace LOGICA
         {
             try
             {
+                SesionActual.ExigirAdministrador();
                 string error = ValidarDatos(nit, razonSocial, telefono);
                 if (error != null) return error;
                 if (repositorio.BuscarNit(nit) != null) return "Ya existe un proveedor con ese NIT.";
@@ -34,6 +35,7 @@ namespace LOGICA
 
         public Proveedor BuscarNit(string nit)
         {
+            SesionActual.ExigirAdministrador();
             return repositorio.BuscarNit(nit);
         }
 
@@ -41,6 +43,7 @@ namespace LOGICA
         {
             try
             {
+                SesionActual.ExigirAdministrador();
                 Proveedor proveedor = repositorio.BuscarNit(nit);
                 if (proveedor == null) return "No se encontró el proveedor.";
                 string error = ValidarDatos(nit, razonSocial, telefono);
@@ -60,6 +63,7 @@ namespace LOGICA
 
         public List<Proveedor> Consultar()
         {
+            SesionActual.ExigirAdministrador();
             return repositorio.Consultar();
         }
 
@@ -67,6 +71,7 @@ namespace LOGICA
         {
             try
             {
+                SesionActual.ExigirAdministrador();
                 Proveedor proveedor = repositorio.BuscarNit(nit);
                 if (proveedor == null) return "No se encontró el proveedor.";
                 repositorio.Eliminar(proveedor);

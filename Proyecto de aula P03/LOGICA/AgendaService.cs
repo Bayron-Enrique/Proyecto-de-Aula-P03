@@ -10,7 +10,7 @@ namespace LOGICA
 {
     public class AgendaService
     {
-        public int TotalCitasPendientes() { return repositorio.ContarPendientes(); }
+        public int TotalCitasPendientes() { SesionActual.VerificarEmpleado(); return repositorio.ContarPendientes(); }
         AgendaRepository repositorio;
         ClienteRepository clienteRepositorio;
         VehiculoRepository vehiculoRepositorio;
@@ -27,6 +27,12 @@ namespace LOGICA
         }
 
         public List<Agenda> ConsultarPorClienteCedula(string cedula)
+        {
+            SesionActual.VerificarEmpleado();
+            return ConsultarParaClienteVinculado(cedula);
+        }
+
+        internal List<Agenda> ConsultarParaClienteVinculado(string cedula)
         {
             return repositorio.Consultar().Where(a => a.Vehiculo != null && a.Vehiculo.Cliente != null &&
                 string.Equals(a.Vehiculo.Cliente.Cedula, cedula, StringComparison.Ordinal)).ToList();
@@ -46,6 +52,7 @@ namespace LOGICA
         {
             try
             {
+                SesionActual.VerificarEmpleado();
                 fecha = new DateTime(fecha.Year, fecha.Month, fecha.Day, fecha.Hour, fecha.Minute, 0);
                 Agenda actual = agendaId > 0 ? repositorio.BuscarId(agendaId) : null;
                 if (agendaId > 0 && actual == null) return "No se encontró la cita seleccionada.";
@@ -62,7 +69,7 @@ namespace LOGICA
                 Empleado empleado = empleadoRepositorio.BuscarCedula(cedulaEmpleado.Trim());
                 Servicio servicio = articuloRepositorio.BuscarId(servicioId) as Servicio;
                 if (vehiculo == null) return "El vehículo seleccionado ya no existe.";
-                if (empleado == null || !empleado.Activo) return "El empleado seleccionado no existe o está inactivo.";
+                if (!SesionActual.EmpleadoValido(empleado)) return "El empleado seleccionado debe estar activo y tener un cargo válido.";
                 if (servicio == null) return "El artículo seleccionado no es un servicio válido.";
 
                 // La consulta sin duración verifica la disponibilidad en el minuto de inicio.
@@ -110,6 +117,7 @@ namespace LOGICA
         {
             try
             {
+                SesionActual.VerificarEmpleado();
                 Agenda agenda = repositorio.BuscarId(agendaId);
                 if (agenda == null) return "No se encontró la cita.";
                 string normalizado = NormalizarEstado(estado);
@@ -136,11 +144,13 @@ namespace LOGICA
 
         public Agenda BuscarId(int agendaId)
         {
+            SesionActual.VerificarEmpleado();
             return repositorio.BuscarId(agendaId);
         }
 
         public List<Agenda> Consultar()
         {
+            SesionActual.VerificarEmpleado();
             return repositorio.Consultar();
         }
 
@@ -148,6 +158,7 @@ namespace LOGICA
         {
             try
             {
+                SesionActual.ExigirAdministrador();
                 Agenda agenda = BuscarId(agendaId);
 
                 if (agenda == null)

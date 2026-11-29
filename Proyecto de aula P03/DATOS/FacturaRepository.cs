@@ -257,6 +257,38 @@ namespace DATOS
             return facturas;
         }
 
+        public List<Factura> ConsultarCotizaciones(int? facturaId = null)
+        {
+            const string sql = @"SELECT F.FACTURAID, F.FECHA, F.DESCUENTO, F.SUBTOTAL, F.IVA, F.TOTAL,
+             F.OBSERVACIONES, F.ESTADOPAGO, F.CLIENTE_CEDULA, F.EMPLEADO_CEDULA,
+             F.TIPO_DOCUMENTO, F.DOMICILIO, F.DIRECCION_DOMICILIO, F.AGENDA_AGENDAID,
+             CP.PRIMER_NOMBRE AS CLIENTE_PRIMER_NOMBRE, CP.SEGUNDO_NOMBRE AS CLIENTE_SEGUNDO_NOMBRE,
+             CP.PRIMER_APELLIDO AS CLIENTE_PRIMER_APELLIDO, CP.SEGUNDO_APELLIDO AS CLIENTE_SEGUNDO_APELLIDO,
+             EP.PRIMER_NOMBRE AS EMPLEADO_PRIMER_NOMBRE, EP.SEGUNDO_NOMBRE AS EMPLEADO_SEGUNDO_NOMBRE,
+             EP.PRIMER_APELLIDO AS EMPLEADO_PRIMER_APELLIDO, EP.SEGUNDO_APELLIDO AS EMPLEADO_SEGUNDO_APELLIDO,
+             V.PLACA AS VEHICULO_PLACA, V.MODELO AS VEHICULO_MODELO, V.MARCA AS VEHICULO_MARCA,
+             V.TIPO_VEHICULO AS VEHICULO_TIPO, V.COLOR AS VEHICULO_COLOR, V.LINEA AS VEHICULO_LINEA
+        FROM TALLER.FACTURA F
+        LEFT JOIN TALLER.CLIENTE C ON C.CEDULA = F.CLIENTE_CEDULA
+        LEFT JOIN TALLER.PERSONA CP ON CP.CEDULA = C.CEDULA
+        LEFT JOIN TALLER.EMPLEADO E ON E.CEDULA = F.EMPLEADO_CEDULA
+        LEFT JOIN TALLER.PERSONA EP ON EP.CEDULA = E.CEDULA
+        LEFT JOIN TALLER.DETALLE_VEHICULO DV ON DV.FACTURA_FACTURAID = F.FACTURAID
+        LEFT JOIN TALLER.VEHICULO V ON V.PLACA = DV.VEHICULO_PLACA
+       WHERE F.TIPO_DOCUMENTO = 'COTIZACION' AND (:id IS NULL OR F.FACTURAID = :id)
+       ORDER BY F.FECHA DESC, F.FACTURAID DESC";
+            var cotizaciones = new List<Factura>();
+            using (OracleConnection conexion = ObtenerConexion())
+            using (OracleCommand comando = new OracleCommand(sql, conexion) { BindByName = true })
+            {
+                comando.Parameters.Add("id", OracleDbType.Int32).Value = (object)facturaId ?? DBNull.Value;
+                conexion.Open();
+                using (OracleDataReader lector = comando.ExecuteReader())
+                    while (lector.Read()) cotizaciones.Add(Mapear(lector));
+            }
+            return cotizaciones;
+        }
+
         private Factura Mapear(OracleDataReader reader)
         {
             Factura factura = new Factura

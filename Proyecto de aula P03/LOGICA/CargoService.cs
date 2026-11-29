@@ -1,4 +1,4 @@
-﻿using DATOS;
+using DATOS;
 using ENTIDADES;
 using System;
 using System.Collections.Generic;
@@ -21,6 +21,7 @@ namespace LOGICA
         {
             try
             {
+                SesionActual.ExigirAdministrador();
                 if (string.IsNullOrWhiteSpace(nombreCargo))
                 {
                     return "El nombre del cargo es obligatorio y no puede estar vacio ni tener solo espacios ...";
@@ -68,6 +69,7 @@ namespace LOGICA
 
         public Cargo BuscarId(int cargoId)
         {
+            SesionActual.ExigirAdministrador();
             return repositorio.BuscarId(cargoId);
         }
 
@@ -75,6 +77,7 @@ namespace LOGICA
         {
             try
             {
+                SesionActual.ExigirAdministrador();
                 Cargo cargo = BuscarId(cargoId);
                 if (cargo == null)
                 {
@@ -116,6 +119,7 @@ namespace LOGICA
 
         public List<Cargo> Consultar()
         {
+            SesionActual.ExigirAdministrador();
             return repositorio.Consultar();
         }
 
@@ -123,6 +127,7 @@ namespace LOGICA
         {
             try
             {
+                SesionActual.ExigirAdministrador();
                 Cargo cargo = BuscarId(cargoId);
 
                 if (cargo == null)
