@@ -137,6 +137,7 @@
     <Compile Include="ClienteRepository.cs" />
     <Compile Include="DetalleFacturaRepository.cs" />
     <Compile Include="EmpleadoRepository.cs" />
+    <Compile Include="LiquidacionEmpleadoRepository.cs" />
     <Compile Include="FacturaRepository.cs" />
     <Compile Include="ManejadorConexion.cs" />
     <Compile Include="IRepository.cs" />

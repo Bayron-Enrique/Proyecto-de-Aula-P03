@@ -184,6 +184,12 @@
     <Compile Include="FrmEmpleados.Designer.cs">
       <DependentUpon>FrmEmpleados.cs</DependentUpon>
     </Compile>
+    <Compile Include="FrmLiquidacionEmpleado.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="FrmLiquidacionEmpleado.Designer.cs">
+      <DependentUpon>FrmLiquidacionEmpleado.cs</DependentUpon>
+    </Compile>
     <Compile Include="FrmFacturacion.Designer.cs">
       <DependentUpon>FrmFacturacion.cs</DependentUpon>
     </Compile>

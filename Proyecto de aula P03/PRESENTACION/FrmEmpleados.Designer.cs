@@ -59,6 +59,7 @@ namespace PRESENTACION
             this.btnNuevoEmpleado = new System.Windows.Forms.Button();
             this.btnEliminarEmpleado = new System.Windows.Forms.Button();
             this.btnClaveEmpleado = new System.Windows.Forms.Button();
+            this.btnLiquidarEmpleado = new System.Windows.Forms.Button();
             this.editorEmpleadoCampos = new System.Windows.Forms.TableLayoutPanel();
             this.lblTxtCedula = new System.Windows.Forms.Label();
             this.txtCedula = new System.Windows.Forms.TextBox();
@@ -427,6 +428,7 @@ namespace PRESENTACION
             this.editorEmpleadoAcciones.Controls.Add(this.btnNuevoEmpleado);
             this.editorEmpleadoAcciones.Controls.Add(this.btnEliminarEmpleado);
             this.editorEmpleadoAcciones.Controls.Add(this.btnClaveEmpleado);
+            this.editorEmpleadoAcciones.Controls.Add(this.btnLiquidarEmpleado);
             this.editorEmpleadoAcciones.Dock = System.Windows.Forms.DockStyle.Top;
             this.editorEmpleadoAcciones.Location = new System.Drawing.Point(14, 220);
             this.editorEmpleadoAcciones.Name = "editorEmpleadoAcciones";
@@ -501,6 +503,21 @@ namespace PRESENTACION
             this.btnClaveEmpleado.TabIndex = 3;
             this.btnClaveEmpleado.Text = "Restablecer clave";
             this.btnClaveEmpleado.UseVisualStyleBackColor = false;
+            //
+            // btnLiquidarEmpleado
+            //
+            this.btnLiquidarEmpleado.Name = "btnLiquidarEmpleado";
+            this.btnLiquidarEmpleado.Text = "Liquidar empleado";
+            this.btnLiquidarEmpleado.Size = new System.Drawing.Size(142, 32);
+            this.btnLiquidarEmpleado.Margin = new System.Windows.Forms.Padding(0, 3, 8, 3);
+            this.btnLiquidarEmpleado.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.btnLiquidarEmpleado.FlatAppearance.BorderSize = 0;
+            this.btnLiquidarEmpleado.BackColor = System.Drawing.Color.FromArgb(239, 246, 255);
+            this.btnLiquidarEmpleado.ForeColor = System.Drawing.Color.FromArgb(30, 64, 175);
+            this.btnLiquidarEmpleado.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold);
+            this.btnLiquidarEmpleado.Cursor = System.Windows.Forms.Cursors.Hand;
+            this.btnLiquidarEmpleado.TabIndex = 4;
+            this.btnLiquidarEmpleado.UseVisualStyleBackColor = false;
             // 
             // editorEmpleadoCampos
             // 
@@ -1115,6 +1132,7 @@ namespace PRESENTACION
         private Button btnNuevoEmpleado;
         private Button btnEliminarEmpleado;
         private Button btnClaveEmpleado;
+        private Button btnLiquidarEmpleado;
         private Panel editorEmpleado;
         private TableLayoutPanel editorEmpleadoCampos;
         private Label lblTxtCedula;

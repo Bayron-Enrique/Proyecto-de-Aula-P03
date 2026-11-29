@@ -134,6 +134,7 @@
     <Compile Include="ClienteService.cs" />
     <Compile Include="DashboardService.cs" />
     <Compile Include="EmpleadoService.cs" />
+    <Compile Include="LiquidacionEmpleadoService.cs" />
     <Compile Include="SesionActual.cs" />
     <Compile Include="Email.cs" />
     <Compile Include="FacturaService.cs" />

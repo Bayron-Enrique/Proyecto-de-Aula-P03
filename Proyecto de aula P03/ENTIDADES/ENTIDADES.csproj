@@ -136,6 +136,7 @@
     <Compile Include="Persona\Cliente.cs" />
     <Compile Include="Factura\DetalleFactura.cs" />
     <Compile Include="Persona\Empleado.cs" />
+    <Compile Include="Persona\LiquidacionEmpleado.cs" />
     <Compile Include="Factura\Factura.cs" />
     <Compile Include="NotificacionMantenimiento.cs" />
     <Compile Include="Persona\Persona.cs" />

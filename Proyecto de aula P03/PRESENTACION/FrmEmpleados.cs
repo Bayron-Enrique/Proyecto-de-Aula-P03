@@ -42,12 +42,38 @@ namespace PRESENTACION
             btnNuevoEmpleado.Click += (s, e) => LimpiarEmpleado();
             btnEliminarEmpleado.Click += EliminarEmpleado_Click;
             btnClaveEmpleado.Click += RestablecerClaveEmpleado_Click;
+            btnLiquidarEmpleado.Visible = LiquidacionEmpleadoService.PuedeAcceder;
+            btnLiquidarEmpleado.Click += (s, e) =>
+            {
+                if (!LiquidacionEmpleadoService.PuedeAcceder) return;
+                Empleado empleado = gridEmpleados.SelectedRows.Count > 0 ? gridEmpleados.SelectedRows[0].Tag as Empleado : null;
+                using (var formulario = new FrmLiquidacionEmpleado(empleado))
+                {
+                    formulario.ShowDialog(this);
+                    if (formulario.CedulaParaRevisar != null)
+                        AbrirFichaEmpleado(formulario.CedulaParaRevisar);
+                }
+            };
             btnCrearCargo.Click += CrearCargo_Click;
             btnEliminarCargo.Click += EliminarCargo_Click;
             txtBuscar.TextChanged += (s, e) => MostrarEmpleados();
             gridEmpleados.CellClick += (s, e) => GridEmpleados_SelectionChanged(s, EventArgs.Empty);
             EstiloUI.ConectarTabla(gridEmpleados);
             EstiloUI.ConectarTabla(gridCargos);
+        }
+
+        private void AbrirFichaEmpleado(string cedula)
+        {
+            txtBuscar.Text = cedula;
+            CargarTodo();
+            var fila = gridEmpleados.Rows.Cast<DataGridViewRow>().FirstOrDefault(r =>
+                (r.Tag as Empleado)?.Cedula.Trim() == cedula);
+            if (fila == null) return;
+            gridEmpleados.ClearSelection();
+            gridEmpleados.CurrentCell = fila.Cells[0];
+            fila.Selected = true;
+            GridEmpleados_SelectionChanged(gridEmpleados, EventArgs.Empty);
+            chkActivo.Focus();
         }
 
         private void CargarTodo()
