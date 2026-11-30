@@ -25,6 +25,9 @@ namespace TelegramBot
         // Guarda en qué paso está cada chat: cédula o código.
         private readonly List<Conversacion> conversaciones = new List<Conversacion>();
         private readonly object candadoConversaciones = new object();
+        private readonly Dictionary<long, ConfirmacionDesvinculacion> desvinculaciones =
+            new Dictionary<long, ConfirmacionDesvinculacion>();
+        private const string PrefijoConfirmarDesvinculacion = "desvincular:";
 
         public BotTelegram(string token)
         {
@@ -58,7 +61,7 @@ namespace TelegramBot
                     texto.StartsWith("/menu", StringComparison.OrdinalIgnoreCase))
                 {
                     bool habiaVinculacion = BuscarConversacion(mensaje.Chat.Id) != null;
-                    if (habiaVinculacion) CancelarVinculacion(mensaje.Chat.Id);
+                    CancelarVinculacion(mensaje.Chat.Id);
                     await bot.SendMessage(mensaje.Chat.Id,
                         habiaVinculacion
                             ? "La vinculación pendiente se canceló. Elige una opción o escribe /vincular para empezar de nuevo."
@@ -161,6 +164,17 @@ namespace TelegramBot
                 CancelarVinculacion(callback.Message.Chat.Id);
                 await bot.SendMessage(callback.Message.Chat.Id, "¿Qué necesitas consultar?",
                     replyMarkup: CrearMenu(), cancellationToken: cancellationToken);
+                return;
+            }
+
+            bool confirmaDesvinculacion = callback.Data?.StartsWith(PrefijoConfirmarDesvinculacion, StringComparison.Ordinal) == true;
+            if (callback.Data == "desvincular" || confirmaDesvinculacion)
+            {
+                if (!EsChatPrivado(callback.Message))
+                    await PedirChatPrivado(bot, callback.Message.Chat.Id, cancellationToken);
+                else
+                    await GestionarDesvinculacion(bot, callback.Message.Chat.Id,
+                        confirmaDesvinculacion ? callback.Data.Substring(PrefijoConfirmarDesvinculacion.Length) : null, cancellationToken);
                 return;
             }
 
@@ -351,6 +365,59 @@ namespace TelegramBot
             return $"• {fecha} — {cita.Vehiculo?.Placa ?? "Sin placa"} — {cita.ArticuloServicio?.Nombre ?? "Servicio"} — {cita.Estado?.Trim()}";
         }
 
+        private async Task GestionarDesvinculacion(ITelegramBotClient bot, long chatId, string codigo, CancellationToken cancellationToken)
+        {
+            try
+            {
+                if (codigo == null)
+                {
+                    CancelarVinculacion(chatId);
+                    Cliente clienteVinculado = vinculacion.BuscarClienteVinculado(chatId);
+                    if (clienteVinculado == null)
+                    {
+                        await bot.SendMessage(chatId, "Este chat no tiene una cuenta vinculada.",
+                            replyMarkup: CrearMenu(), cancellationToken: cancellationToken);
+                        return;
+                    }
+                    var confirmacion = new ConfirmacionDesvinculacion
+                    {
+                        Cedula = clienteVinculado.Cedula, Codigo = Guid.NewGuid().ToString("N"), Vence = DateTime.UtcNow.AddMinutes(5)
+                    };
+                    lock (candadoConversaciones) desvinculaciones[chatId] = confirmacion;
+                    var botones = new InlineKeyboardMarkup(new[]
+                    {
+                        new[] { InlineKeyboardButton.WithCallbackData("Confirmar desvinculación", PrefijoConfirmarDesvinculacion + confirmacion.Codigo) },
+                        new[] { InlineKeyboardButton.WithCallbackData("Cancelar", "menu_principal") }
+                    });
+                    await bot.SendMessage(chatId, "¿Desvincular esta cuenta del chat? Para volver a consultar tendrás que verificar tu correo.",
+                        replyMarkup: botones, cancellationToken: cancellationToken);
+                    return;
+                }
+
+                ConfirmacionDesvinculacion pendiente;
+                lock (candadoConversaciones)
+                {
+                    if (!desvinculaciones.TryGetValue(chatId, out pendiente) ||
+                        !string.Equals(pendiente.Codigo, codigo, StringComparison.Ordinal))
+                        pendiente = null;
+                    else
+                        desvinculaciones.Remove(chatId);
+                }
+
+                string respuesta = pendiente != null && pendiente.Vence > DateTime.UtcNow &&
+                    vinculacion.DesvincularCuenta(chatId, pendiente.Cedula)
+                    ? "Cuenta desvinculada. Para consultar otros datos, escribe /vincular y verifica el correo de la cuenta correspondiente."
+                    : "La confirmación venció o el vínculo cambió. Si quieres desvincular la cuenta actual, vuelve a elegir la opción.";
+                await bot.SendMessage(chatId, respuesta, replyMarkup: CrearMenu(), cancellationToken: cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine("No se pudo desvincular el chat: " + ex);
+                await bot.SendMessage(chatId, "No pude desvincular la cuenta. Inténtalo más tarde.",
+                    replyMarkup: CrearMenu(), cancellationToken: cancellationToken);
+            }
+        }
+
         private static bool EsChatPrivado(Message mensaje)
         {
             return mensaje.Chat.Type == ChatType.Private;
@@ -407,7 +474,8 @@ namespace TelegramBot
                 new[] { InlineKeyboardButton.WithCallbackData("🧰 Servicios", "servicios") },
                 new[] { InlineKeyboardButton.WithCallbackData("📅 Mis citas", "citas") },
                 new[] { InlineKeyboardButton.WithCallbackData("🚗 Mis vehículos", "vehiculos") },
-                new[] { InlineKeyboardButton.WithCallbackData("🔧 Mis mantenimientos", "mantenimientos") }
+                new[] { InlineKeyboardButton.WithCallbackData("🔧 Mis mantenimientos", "mantenimientos") },
+                new[] { InlineKeyboardButton.WithCallbackData("Desvincular mi cuenta", "desvincular") }
             });
         }
 
@@ -422,6 +490,7 @@ namespace TelegramBot
         private void CancelarVinculacion(long chatId)
         {
             vinculacion.CancelarSolicitud(chatId);
+            lock (candadoConversaciones) desvinculaciones.Remove(chatId);
             EliminarConversacion(chatId);
         }
 
@@ -455,6 +524,13 @@ namespace TelegramBot
         {
             Console.Error.WriteLine("Error de Telegram (" + origen + "): " + exception);
             return Task.CompletedTask;
+        }
+
+        private sealed class ConfirmacionDesvinculacion
+        {
+            public string Cedula { get; set; }
+            public string Codigo { get; set; }
+            public DateTime Vence { get; set; }
         }
 
         private enum Paso { EsperandoCedula, EsperandoCodigo }

@@ -104,6 +104,26 @@ namespace DATOS
             }
         }
 
+        public bool DesvincularTelegram(string cedula, long chatId)
+        {
+            const string sql = @"UPDATE TALLER.CLIENTE SET TELEGRAM_CHAT_ID = NULL
+                WHERE CEDULA = :cedula AND TELEGRAM_CHAT_ID = :chat";
+            using (OracleConnection conexion = ObtenerConexion())
+            using (var comando = new OracleCommand(sql, conexion) { BindByName = true })
+            {
+                comando.Parameters.Add("cedula", OracleDbType.Char, 10).Value = cedula;
+                comando.Parameters.Add("chat", OracleDbType.Int64).Value = chatId;
+                conexion.Open();
+                using (var transaccion = conexion.BeginTransaction())
+                {
+                    comando.Transaction = transaccion;
+                    int afectados = comando.ExecuteNonQuery();
+                    transaccion.Commit();
+                    return afectados == 1;
+                }
+            }
+        }
+
         public Cliente BuscarPorTelegramChatId(long chatId)
         {
             using (OracleConnection conexion = ObtenerConexion())

@@ -142,6 +142,13 @@ namespace LOGICA
             return clientes.BuscarPorTelegramChatId(chatId);
         }
 
+        public bool DesvincularCuenta(long chatId, string cedulaConfirmada)
+        {
+            if (string.IsNullOrWhiteSpace(cedulaConfirmada)) return false;
+            CancelarSolicitud(chatId);
+            return clientes.DesvincularTelegram(cedulaConfirmada, chatId);
+        }
+
         public List<Vehiculo> ConsultarVehiculosVinculados(long chatId)
         {
             Cliente cliente = BuscarClienteVinculado(chatId);
