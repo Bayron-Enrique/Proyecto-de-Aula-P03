@@ -128,6 +128,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Agenda.cs" />
+    <Compile Include="SolicitudAgenda.cs" />
     <Compile Include="AlertaOperativa.cs" />
     <Compile Include="PuntoGrafico.cs" />
     <Compile Include="ResumenDashboard.cs" />

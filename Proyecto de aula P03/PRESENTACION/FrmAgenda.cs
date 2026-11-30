@@ -75,6 +75,13 @@ namespace PRESENTACION
             btnNuevo.Click += (s, e) => LimpiarFormulario();
             btnEstado.Click += CambiarEstado_Click;
             btnCancelar.Click += (s, e) => CambiarEstado("CANCELADA");
+            if (SesionActual.EsAdministrador && SolicitudAgendaService.Habilitado)
+            {
+                var botonSolicitudes = new Button { Text = "Solicitudes", AutoSize = true, Height = btnNuevo.Height,
+                    FlatStyle = FlatStyle.Flat, BackColor = btnNuevo.BackColor, ForeColor = btnNuevo.ForeColor };
+                btnNuevo.Parent.Controls.Add(botonSolicitudes);
+                botonSolicitudes.Click += (s, e) => AbrirSolicitudes();
+            }
             btnMantenimiento.Click += (s, e) =>
             {
                 using (var formulario = new FrmMantenimiento())
@@ -277,6 +284,116 @@ namespace PRESENTACION
                 if (CharUnicodeInfo.GetUnicodeCategory(caracter) != UnicodeCategory.NonSpacingMark)
                     resultado.Append(char.ToLowerInvariant(caracter));
             return resultado.ToString().Normalize(NormalizationForm.FormC);
+        }
+
+        private void AbrirSolicitudes()
+        {
+            try
+            {
+                SesionActual.ExigirAdministrador();
+                var servicio = new SolicitudAgendaService();
+                using (var ventana = new Form { Text = "Solicitudes de Telegram", StartPosition = FormStartPosition.CenterParent,
+                    ClientSize = new Size(1050, 480), MinimumSize = new Size(770, 380), Font = Font, BackColor = BackColor })
+                {
+                    var tabla = new DataGridView { Dock = DockStyle.Fill, ReadOnly = true, MultiSelect = false,
+                        SelectionMode = DataGridViewSelectionMode.FullRowSelect, AllowUserToAddRows = false,
+                        AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill };
+                    var acciones = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 76, Padding = new Padding(6) };
+                    var tecnico = new ComboBox { Width = 230, DropDownStyle = ComboBoxStyle.DropDownList };
+                    var horario = new DateTimePicker { Width = 160, Format = DateTimePickerFormat.Custom, CustomFormat = "dd/MM/yyyy HH:mm" };
+                    var disponibilidad = new Label { AutoSize = true, Text = "Consulta disponibilidad para elegir técnico." };
+                    SolicitudAgenda consulta = null;
+                    DateTime horaConsultada = default(DateTime);
+                    ventana.Controls.Add(tabla);
+                    ventana.Controls.Add(acciones);
+                    SolicitudAgenda Seleccion() => tabla.SelectedRows.Count == 0 ? null : tabla.SelectedRows[0].Tag as SolicitudAgenda;
+                    void InvalidarDisponibilidad()
+                    {
+                        consulta = null;
+                        tecnico.DataSource = null;
+                        disponibilidad.Text = "Consulta disponibilidad para elegir técnico.";
+                    }
+                    void Recargar()
+                    {
+                        InvalidarDisponibilidad();
+                        tabla.Rows.Clear();
+                        foreach (var s in servicio.ConsultarBandeja())
+                        {
+                            int i = tabla.Rows.Add(s.Cliente, s.Placa, s.Servicio, s.Duracion, s.Fecha,
+                                s.Alternativa, s.Estado, s.Aviso);
+                            tabla.Rows[i].Tag = s;
+                        }
+                        tabla.ClearSelection();
+                    }
+                    void Accion(string texto, Action ejecutar)
+                    {
+                        var boton = new Button { Text = texto, AutoSize = true };
+                        boton.Click += (s, e) =>
+                        {
+                            try { ejecutar(); }
+                            catch (Exception ex) { MessageBox.Show(ventana, ex.Message, texto, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+                        };
+                        acciones.Controls.Add(boton);
+                    }
+                    SolicitudAgenda RequerirSeleccion() => Seleccion() ?? throw new InvalidOperationException("Selecciona una solicitud.");
+                    DateTime Alternativa() => horario.Value.Date.AddHours(horario.Value.Hour).AddMinutes(horario.Value.Minute);
+                    void Disponibles(DateTime fecha)
+                    {
+                        InvalidarDisponibilidad();
+                        var actual = RequerirSeleccion();
+                        tecnico.DataSource = servicio.ConsultarDisponibles(actual, fecha)
+                            .Select(x => new { Texto = x.NombreCompleto + " · " + x.Cargo.NombreCargo, x.Cedula }).ToList();
+                        tecnico.DisplayMember = "Texto";
+                        tecnico.ValueMember = "Cedula";
+                        tecnico.SelectedIndex = -1;
+                        consulta = actual;
+                        horaConsultada = fecha;
+                        disponibilidad.Text = $"Disponibilidad · {actual.Placa} · {fecha:dd/MM/yyyy HH:mm}";
+                        if (tecnico.Items.Count == 0) MessageBox.Show(ventana, "No hay técnicos disponibles o el vehículo está ocupado.");
+                    }
+                    void Atender(string accion, DateTime? fecha = null)
+                    {
+                        var s = RequerirSeleccion();
+                        bool cerrar = accion == "CERRAR";
+                        DateTime hora = fecha ?? s.Fecha;
+                        string cedula = cerrar ? null : tecnico.SelectedValue as string;
+                        if (!cerrar && (consulta?.Id != s.Id || consulta.Version != s.Version || horaConsultada != hora || string.IsNullOrEmpty(cedula)))
+                            throw new InvalidOperationException("Consulta la disponibilidad para esta solicitud y esta hora, y elige un técnico.");
+                        string titulo = cerrar ? "Cerrar solicitud" : accion == "PROPONER" ? "Proponer otro horario" : "Confirmar hora solicitada";
+                        string detalle = $"{titulo}\nPlaca: {s.Placa}\nServicio: {s.Servicio}\nFecha y hora: {hora:dd/MM/yyyy HH:mm} (Colombia)\n" +
+                            (cerrar ? "Empleado: sin asignar" : $"Empleado: {tecnico.Text}");
+                        if (accion == "PROPONER") detalle += "\nLa cita se reservará solo si el cliente acepta y el cupo sigue libre.";
+                        if (MessageBox.Show(ventana, detalle, "Solicitudes", MessageBoxButtons.YesNo,
+                            MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+                        servicio.Atender(s, accion, cedula, fecha);
+                        Recargar();
+                        CargarTodo();
+                    }
+                    foreach (string titulo in new[] { "Cliente", "Placa", "Servicio", "Minutos", "Solicitada", "Alternativa", "Estado", "Aviso Telegram" })
+                        tabla.Columns.Add("col" + tabla.Columns.Count, titulo);
+                    tabla.SelectionChanged += (s, e) =>
+                    {
+                        InvalidarDisponibilidad();
+                        if (Seleccion() is SolicitudAgenda actual) horario.Value = actual.Alternativa ?? actual.Fecha;
+                    };
+                    horario.ValueChanged += (s, e) => InvalidarDisponibilidad();
+                    acciones.Controls.Add(tecnico);
+                    acciones.Controls.Add(horario);
+                    Accion("Libres en hora solicitada", () => Disponibles(RequerirSeleccion().Fecha));
+                    Accion("Libres en hora alternativa", () => Disponibles(Alternativa()));
+                    Accion("Confirmar hora solicitada", () => Atender("CONFIRMAR"));
+                    Accion("Proponer otro horario", () => Atender("PROPONER", Alternativa()));
+                    Accion("Cerrar solicitud", () => Atender("CERRAR"));
+                    Accion("Reintentar aviso", () => { servicio.ReintentarAviso(RequerirSeleccion()); Recargar(); });
+                    Accion("Actualizar", Recargar);
+                    acciones.Controls.Add(disponibilidad);
+                    EstiloUI.Aplicar(ventana);
+                    Recargar();
+                    ventana.ShowDialog(this);
+                }
+            }
+            catch (Exception ex)
+            { MessageBox.Show(this, ex.Message, "Solicitudes", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         }
 
         private void CargarTodo()

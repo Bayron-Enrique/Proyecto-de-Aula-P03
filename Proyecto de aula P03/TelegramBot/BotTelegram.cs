@@ -47,6 +47,7 @@ namespace TelegramBot
             };
 
             cliente.StartReceiving(ProcesarActualizacionAsync, ProcesarErrorAsync, opciones, cancellationToken);
+            if (SolicitudAgendaService.Habilitado) _ = Task.Run(() => EnviarAvisosAgenda(cancellationToken), cancellationToken);
         }
 
         private async Task ProcesarActualizacionAsync(ITelegramBotClient bot, Update actualizacion, CancellationToken cancellationToken)
@@ -105,6 +106,11 @@ namespace TelegramBot
 
                 if (estado != null)
                 {
+                    if (estado.Paso == Paso.EsperandoHorario)
+                    {
+                        await PrepararHorario(bot, mensaje.Chat.Id, texto, estado, cancellationToken);
+                        return;
+                    }
                     if (estado.Paso == Paso.EsperandoCedula)
                     {
                         ActualizarPaso(mensaje.Chat.Id, Paso.EsperandoCodigo);
@@ -114,6 +120,12 @@ namespace TelegramBot
                         return;
                     }
 
+                    if (estado.Paso == Paso.RevisandoSolicitud)
+                    {
+                        await bot.SendMessage(mensaje.Chat.Id, "Usa Enviar solicitud, Volver o Cancelar en el resumen.",
+                            cancellationToken: cancellationToken);
+                        return;
+                    }
                     bool vinculado;
                     string resultado = vinculacion.ConfirmarCodigo(mensaje.Chat.Id, texto, out vinculado);
                     bool permiteReintento = !vinculado && vinculacion.HaySolicitudPendiente(mensaje.Chat.Id);
@@ -127,6 +139,9 @@ namespace TelegramBot
                     {
                         await MostrarConsulta(bot, mensaje.Chat.Id, estado.Accion.Value, cancellationToken);
                     }
+                    if (vinculado && estado.ServicioId > 0)
+                        await ProcesarSolicitud(bot, mensaje.Chat.Id, new[] { "sa", "servicio",
+                            estado.ServicioId.ToString(CultureInfo.InvariantCulture) }, cancellationToken);
                     return;
                 }
 
@@ -143,6 +158,15 @@ namespace TelegramBot
             await bot.AnswerCallbackQuery(callback.Id, cancellationToken: cancellationToken);
             if (callback.Message == null) return;
 
+            if (callback.Data?.StartsWith("sa:", StringComparison.Ordinal) == true)
+            {
+                if (!EsChatPrivado(callback.Message))
+                    await PedirChatPrivado(bot, callback.Message.Chat.Id, cancellationToken);
+                else
+                    await ProcesarSolicitud(bot, callback.Message.Chat.Id, callback.Data.Split(':'), cancellationToken);
+                return;
+            }
+
             if (callback.Data == "cancelar_vinculacion")
             {
                 CancelarVinculacion(callback.Message.Chat.Id);
@@ -156,6 +180,16 @@ namespace TelegramBot
             {
                 CancelarVinculacion(callback.Message.Chat.Id);
                 await EnviarLineas(bot, callback.Message.Chat.Id, ConsultarServicios(), CrearBotonVolverMenu(), cancellationToken);
+                if (SolicitudAgendaService.Habilitado)
+                {
+                    var catalogo = CatalogoSolicitud();
+                    foreach (var lote in catalogo.Select((s, i) => new { s, i }).GroupBy(x => x.i / 20))
+                    {
+                        var filas = lote.Select(x => new[] { InlineKeyboardButton.WithCallbackData("Solicitar cita · " + x.s.Nombre, "sa:servicio:" + x.s.ArticuloId) });
+                        await bot.SendMessage(callback.Message.Chat.Id, "Elige el servicio para solicitar una cita.",
+                            replyMarkup: new InlineKeyboardMarkup(filas), cancellationToken: cancellationToken);
+                    }
+                }
                 return;
             }
 
@@ -259,6 +293,8 @@ namespace TelegramBot
                 var ahora = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, zonaTaller);
                 var citas = VinculacionTelegramService.ClasificarCitas(vinculacion.ConsultarCitasVinculadas(chatId), ahora);
                 await EnviarCitas(bot, chatId, citas, accion == AccionConsulta.HistorialCitas, cancellationToken);
+                if (accion == AccionConsulta.Citas && SolicitudAgendaService.Habilitado)
+                    await MostrarSolicitudes(bot, chatId, cancellationToken);
             }
             catch (Exception ex)
             {
@@ -363,6 +399,171 @@ namespace TelegramBot
         {
             string fecha = cita.Fecha.ToString("dd'/'MM'/'yyyy HH':'mm", CultureInfo.InvariantCulture);
             return $"• {fecha} — {cita.Vehiculo?.Placa ?? "Sin placa"} — {cita.ArticuloServicio?.Nombre ?? "Servicio"} — {cita.Estado?.Trim()}";
+        }
+
+        private static List<Servicio> CatalogoSolicitud() =>
+            new ArticuloService(new ArticuloRepository(), new ProveedorRepository()).ConsultarCatalogoPublico()
+                .OrderBy(s => s.Nombre).ToList();
+
+        private async Task ProcesarSolicitud(ITelegramBotClient bot, long chat, string[] datos, CancellationToken ct)
+        {
+            try
+            {
+                if (!SolicitudAgendaService.Habilitado) throw new InvalidOperationException("Las solicitudes por Telegram aún no están habilitadas.");
+                if (datos.Length < 3) return;
+                switch (datos[1])
+                {
+                    case "servicio":
+                        int servicio = int.Parse(datos[2], CultureInfo.InvariantCulture);
+                        CancelarVinculacion(chat);
+                        if (vinculacion.BuscarClienteVinculado(chat) == null)
+                        {
+                            GuardarConversacion(chat, new PasoConversacion { Paso = Paso.EsperandoCedula, ServicioId = servicio });
+                            await bot.SendMessage(chat, "Escribe tu cédula para verificar tu correo y continuar con el servicio elegido.",
+                                replyMarkup: CrearBotonCancelar(), cancellationToken: ct);
+                        }
+                        else await MostrarVehiculosSolicitud(bot, chat, servicio, ct);
+                        break;
+                    case "placa":
+                        if (datos.Length != 4) return;
+                        ConvertirServicioYPlaca(chat, int.Parse(datos[2], CultureInfo.InvariantCulture), datos[3]);
+                        await bot.SendMessage(chat, "Escribe el horario preferido como dd/MM/yyyy HH:mm (hora de Colombia). El servicio debe terminar antes o a las 18:00 y comenzar desde las 06:00.",
+                            replyMarkup: BotonesSolicitud(int.Parse(datos[2], CultureInfo.InvariantCulture)), cancellationToken: ct);
+                        break;
+                    case "enviar":
+                        var pendiente = BuscarConversacion(chat);
+                        if (pendiente?.Paso != Paso.RevisandoSolicitud || pendiente.SolicitudId != datos[2])
+                            throw new InvalidOperationException("El resumen ya no está vigente. Abre una solicitud nueva.");
+                        new SolicitudAgendaService().Solicitar(chat, pendiente.SolicitudId, pendiente.Placa, pendiente.ServicioId, pendiente.Fecha);
+                        EliminarConversacion(chat);
+                        await bot.SendMessage(chat, $"Recibimos tu solicitud para {pendiente.Fecha:dd/MM/yyyy HH:mm}. Te avisaremos cuando el taller confirme.",
+                            replyMarkup: CrearMenu(), cancellationToken: ct);
+                        break;
+                    case "aceptar":
+                    case "rechazar":
+                        if (datos.Length != 4) return;
+                        bool acepta = datos[1] == "aceptar";
+                        new SolicitudAgendaService().Responder(chat, datos[2], int.Parse(datos[3], CultureInfo.InvariantCulture), acepta);
+                        await bot.SendMessage(chat, acepta ? "Tu cita quedó reservada. Consulta el horario en Mis citas." :
+                            "Rechazaste la propuesta. El taller puede ofrecer otro horario.", replyMarkup: CrearMenu(), cancellationToken: ct);
+                        break;
+                }
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException || ex is UnauthorizedAccessException)
+            { await bot.SendMessage(chat, ex.Message, replyMarkup: CrearBotonVolverMenu(), cancellationToken: ct); }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine("Error de solicitud de agenda: " + ex.GetType().Name);
+                await bot.SendMessage(chat, "No se pudo completar la operación. Consulta Mis citas antes de reintentar.",
+                    replyMarkup: CrearBotonVolverMenu(), cancellationToken: ct);
+            }
+        }
+
+        private void ConvertirServicioYPlaca(long chat, int servicio, string placa)
+        {
+            if (!vinculacion.ConsultarVehiculosVinculados(chat).Any(v => v.Placa == placa))
+                throw new InvalidOperationException("Elige uno de tus vehículos vinculados.");
+            GuardarConversacion(chat, new PasoConversacion { Paso = Paso.EsperandoHorario, ServicioId = servicio, Placa = placa });
+        }
+
+        private async Task MostrarVehiculosSolicitud(ITelegramBotClient bot, long chat, int servicio, CancellationToken ct)
+        {
+            if (!CatalogoSolicitud().Any(s => s.ArticuloId == servicio))
+            {
+                await bot.SendMessage(chat, "El servicio ya no está disponible.", replyMarkup: CrearBotonVolverMenu(), cancellationToken: ct);
+                return;
+            }
+            var filas = vinculacion.ConsultarVehiculosVinculados(chat).Select(v => new[]
+            {
+                InlineKeyboardButton.WithCallbackData(v.Placa, $"sa:placa:{servicio}:{v.Placa}")
+            }).ToList();
+            string mensaje = filas.Count == 0 ? "Necesitas un vehículo registrado a tu nombre. Contacta al taller para registrarlo." :
+                "Selecciona el vehículo para la solicitud.";
+            filas.Add(new[] { BotonVolverMenu() });
+            await bot.SendMessage(chat, mensaje, replyMarkup: new InlineKeyboardMarkup(filas), cancellationToken: ct);
+        }
+
+        private async Task PrepararHorario(ITelegramBotClient bot, long chat, string texto, PasoConversacion estado, CancellationToken ct)
+        {
+            try
+            {
+                if (!DateTime.TryParseExact(texto.Trim(), "dd'/'MM'/'yyyy HH':'mm", CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out DateTime fecha))
+                    throw new ArgumentException("Escribe la fecha y hora como dd/MM/yyyy HH:mm.");
+                var servicio = CatalogoSolicitud().FirstOrDefault(s => s.ArticuloId == estado.ServicioId);
+                if (servicio == null) throw new ArgumentException("El servicio ya no está disponible.");
+                SolicitudAgendaService.ValidarHora(fecha, servicio.Duracion);
+                estado.Fecha = fecha;
+                estado.SolicitudId = Guid.NewGuid().ToString("N");
+                estado.Paso = Paso.RevisandoSolicitud;
+                await bot.SendMessage(chat, $"{servicio.Nombre} ({servicio.Duracion} min) · {estado.Placa} · {fecha:dd/MM/yyyy HH:mm} (Colombia). El horario queda por confirmar.",
+                    replyMarkup: BotonesSolicitud(estado.ServicioId, estado.SolicitudId), cancellationToken: ct);
+            }
+            catch (ArgumentException ex)
+            { await bot.SendMessage(chat, ex.Message, replyMarkup: BotonesSolicitud(estado.ServicioId), cancellationToken: ct); }
+        }
+
+        private static InlineKeyboardMarkup BotonesSolicitud(int servicio, string id = null)
+        {
+            var filas = new List<InlineKeyboardButton[]>();
+            if (id != null) filas.Add(new[] { InlineKeyboardButton.WithCallbackData("Enviar solicitud", "sa:enviar:" + id) });
+            filas.Add(new[] { InlineKeyboardButton.WithCallbackData("Volver", "sa:servicio:" + servicio),
+                InlineKeyboardButton.WithCallbackData("Cancelar", "menu_principal") });
+            return new InlineKeyboardMarkup(filas);
+        }
+
+        private static async Task MostrarSolicitudes(ITelegramBotClient bot, long chat, CancellationToken ct)
+        {
+            foreach (var s in new SolicitudAgendaService().ConsultarCliente(chat))
+            {
+                string titulo = s.Estado == "RECIBIDA" || s.Estado == "PROPUESTA" ? "Por confirmar" : "Solicitud";
+                await bot.SendMessage(chat, $"{titulo} · {TextoSolicitud(s)}", replyMarkup: BotonesPropuesta(s), cancellationToken: ct);
+            }
+        }
+
+        private static string TextoSolicitud(SolicitudAgenda s)
+        {
+            DateTime fecha = s.Alternativa ?? s.Fecha;
+            string estado = s.Estado == "PROPUESTA" ? "Horario alternativo sujeto a disponibilidad hasta que lo aceptes." :
+                s.Estado == "CONFIRMADA" ? "Cita confirmada." : s.Estado == "CERRADA" ? "El taller cerró la solicitud." : s.Estado;
+            return $"{fecha:dd/MM/yyyy HH:mm} (Colombia) · {s.Placa} · {s.Servicio} · {estado}";
+        }
+
+        private static InlineKeyboardMarkup BotonesPropuesta(SolicitudAgenda s) => s.Estado == "PROPUESTA"
+            ? new InlineKeyboardMarkup(new[]
+            {
+                new[] { InlineKeyboardButton.WithCallbackData("Aceptar", $"sa:aceptar:{s.Id}:{s.Version}"),
+                    InlineKeyboardButton.WithCallbackData("Rechazar", $"sa:rechazar:{s.Id}:{s.Version}") },
+                new[] { BotonVolverMenu() }
+            }) : CrearBotonVolverMenu();
+
+        private async Task EnviarAvisosAgenda(CancellationToken ct)
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                try
+                {
+                    var servicio = new SolicitudAgendaService();
+                    foreach (var s in servicio.ConsultarAvisos())
+                    {
+                        bool enviado = false;
+                        if (s.Chat.HasValue)
+                        {
+                            try
+                            {
+                                await cliente.SendMessage(s.Chat.Value, TextoSolicitud(s), replyMarkup: BotonesPropuesta(s), cancellationToken: ct);
+                                enviado = true;
+                            }
+                            catch (Exception) when (!ct.IsCancellationRequested) { }
+                        }
+                        servicio.RegistrarAviso(s, enviado);
+                    }
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
+                catch (Exception ex) { Console.Error.WriteLine("Avisos de agenda: " + ex.GetType().Name); }
+                try { await Task.Delay(TimeSpan.FromSeconds(15), ct); }
+                catch (OperationCanceledException) { return; }
+            }
         }
 
         private async Task GestionarDesvinculacion(ITelegramBotClient bot, long chatId, string codigo, CancellationToken cancellationToken)
@@ -533,13 +734,17 @@ namespace TelegramBot
             public DateTime Vence { get; set; }
         }
 
-        private enum Paso { EsperandoCedula, EsperandoCodigo }
+        private enum Paso { EsperandoCedula, EsperandoCodigo, EsperandoHorario, RevisandoSolicitud }
         private enum AccionConsulta { Citas, Vehiculos, HistorialCitas, Mantenimientos }
 
         private sealed class PasoConversacion
         {
             public Paso Paso { get; set; }
             public AccionConsulta? Accion { get; set; }
+            public int ServicioId { get; set; }
+            public string Placa { get; set; }
+            public string SolicitudId { get; set; }
+            public DateTime Fecha { get; set; }
         }
 
         private sealed class Conversacion

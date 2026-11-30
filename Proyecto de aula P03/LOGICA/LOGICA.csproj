@@ -129,6 +129,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="AgendaService.cs" />
+    <Compile Include="SolicitudAgendaService.cs" />
     <Compile Include="ArticuloService.cs" />
     <Compile Include="CargoService.cs" />
     <Compile Include="ClienteService.cs" />
