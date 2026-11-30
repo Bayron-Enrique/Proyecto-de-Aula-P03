@@ -89,6 +89,7 @@
     </Reference>
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="AgendamientoTelegram.cs" />
     <Compile Include="BotTelegram.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>

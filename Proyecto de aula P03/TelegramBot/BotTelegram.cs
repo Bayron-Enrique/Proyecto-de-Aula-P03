@@ -21,6 +21,7 @@ namespace TelegramBot
         private readonly VinculacionTelegramService vinculacion;
         private readonly AgendaService agendaService;
         private readonly VehiculoService vehiculoService;
+        private readonly AgendamientoTelegram agendamiento;
         // Guarda en qué paso está cada chat: cédula o código.
         private readonly List<Conversacion> conversaciones = new List<Conversacion>();
         private readonly object candadoConversaciones = new object();
@@ -32,10 +33,14 @@ namespace TelegramBot
 
             var clientes = new ClienteRepository();
             var vehiculos = new VehiculoRepository();
+            var articulos = new ArticuloRepository();
             vinculacion = new VinculacionTelegramService(clientes, new Email());
             agendaService = new AgendaService(new AgendaRepository(), clientes, vehiculos,
-                new EmpleadoRepository(), new ArticuloRepository());
+                new EmpleadoRepository(), articulos);
             vehiculoService = new VehiculoService(vehiculos, clientes);
+            agendamiento = new AgendamientoTelegram(vinculacion.BuscarClienteVinculado,
+                vehiculoService.ConsultarPorClienteCedula, () => articulos.Consultar().OfType<Servicio>().ToList(),
+                agendaService.AgendarCliente);
             cliente = new TelegramBotClient(token);
         }
 
@@ -61,15 +66,17 @@ namespace TelegramBot
                     texto.StartsWith("/menu", StringComparison.OrdinalIgnoreCase))
                 {
                     await bot.SendMessage(mensaje.Chat.Id,
-                        "¡Hola! 👋 Soy el asistente de GOT-AUTO. ¿Qué necesitas consultar?",
+                        "¡Hola! 👋 Soy el asistente de GOT-AUTO. ¿Qué quieres hacer?",
                         replyMarkup: CrearMenu(), cancellationToken: cancellationToken);
                     return;
                 }
 
                 if (texto.StartsWith("/cancelar", StringComparison.OrdinalIgnoreCase))
                 {
+                    bool citaCancelada = agendamiento.Cancelar(mensaje.Chat.Id);
                     CancelarVinculacion(mensaje.Chat.Id);
-                    await bot.SendMessage(mensaje.Chat.Id, "Vinculación cancelada. Puedes volver a empezar cuando quieras.",
+                    await bot.SendMessage(mensaje.Chat.Id, citaCancelada ? "Agendamiento cancelado." :
+                        "Vinculación cancelada. Puedes volver a empezar cuando quieras.",
                         replyMarkup: CrearMenu(), cancellationToken: cancellationToken);
                     return;
                 }
@@ -82,6 +89,7 @@ namespace TelegramBot
                         return;
                     }
 
+                    agendamiento.Cancelar(mensaje.Chat.Id);
                     GuardarConversacion(mensaje.Chat.Id, new PasoConversacion { Paso = Paso.EsperandoCedula });
                     await bot.SendMessage(mensaje.Chat.Id,
                         "Escribe tu número de cédula para iniciar la vinculación. Envíalo solo en este chat privado.",
@@ -89,6 +97,10 @@ namespace TelegramBot
                         cancellationToken: cancellationToken);
                     return;
                 }
+
+                if (EsChatPrivado(mensaje) &&
+                    await agendamiento.ProcesarTexto(bot, mensaje.Chat.Id, texto, cancellationToken))
+                    return;
 
                 PasoConversacion estado;
                 estado = BuscarConversacion(mensaje.Chat.Id);
@@ -121,7 +133,7 @@ namespace TelegramBot
                     {
                         Cliente clienteVinculado = vinculacion.BuscarClienteVinculado(mensaje.Chat.Id);
                         if (clienteVinculado != null)
-                            await MostrarConsulta(bot, mensaje.Chat.Id, clienteVinculado, estado.Accion.Value, cancellationToken);
+                            await EjecutarAccion(bot, mensaje.Chat.Id, clienteVinculado, estado.Accion.Value, cancellationToken);
                     }
                     return;
                 }
@@ -139,6 +151,15 @@ namespace TelegramBot
             await bot.AnswerCallbackQuery(callback.Id, cancellationToken: cancellationToken);
             if (callback.Message == null) return;
 
+            if (AgendamientoTelegram.EsBotonDeAgenda(callback.Data))
+            {
+                if (callback.Message.Chat.Type != ChatType.Private)
+                    await PedirChatPrivado(bot, callback.Message.Chat.Id, cancellationToken);
+                else
+                    await agendamiento.ProcesarBoton(bot, callback.Message.Chat.Id, callback.Data, cancellationToken);
+                return;
+            }
+
             if (callback.Data == "cancelar_vinculacion")
             {
                 CancelarVinculacion(callback.Message.Chat.Id);
@@ -155,7 +176,8 @@ namespace TelegramBot
             }
 
             AccionConsulta? accion = callback.Data == "citas" ? AccionConsulta.Citas :
-                callback.Data == "vehiculos" ? AccionConsulta.Vehiculos : (AccionConsulta?)null;
+                callback.Data == "vehiculos" ? AccionConsulta.Vehiculos :
+                callback.Data == "agendar" ? AccionConsulta.Agendar : (AccionConsulta?)null;
             if (accion == null)
             {
                 await bot.SendMessage(callback.Message.Chat.Id,
@@ -174,7 +196,7 @@ namespace TelegramBot
                 Cliente clienteVinculado = vinculacion.BuscarClienteVinculado(callback.Message.Chat.Id);
                 if (clienteVinculado != null)
                 {
-                    await MostrarConsulta(bot, callback.Message.Chat.Id, clienteVinculado, accion.Value, cancellationToken);
+                    await EjecutarAccion(bot, callback.Message.Chat.Id, clienteVinculado, accion.Value, cancellationToken);
                     return;
                 }
             }
@@ -186,22 +208,32 @@ namespace TelegramBot
                 return;
             }
 
+            agendamiento.Cancelar(callback.Message.Chat.Id);
             GuardarConversacion(callback.Message.Chat.Id, new PasoConversacion
             {
                 Paso = Paso.EsperandoCedula,
                 Accion = accion
             });
             await bot.SendMessage(callback.Message.Chat.Id,
-                "Para consultar tus datos, escribe tu número de cédula. Envíalo solo en este chat privado.",
+                accion == AccionConsulta.Agendar
+                    ? "Para agendar, vincula tu cuenta. Escribe tu número de cédula solo en este chat privado."
+                    : "Para consultar tus datos, escribe tu número de cédula. Envíalo solo en este chat privado.",
                 replyMarkup: CrearBotonCancelar(),
                 cancellationToken: cancellationToken);
         }
 
-        private async Task MostrarConsulta(ITelegramBotClient bot, long chatId, Cliente clienteVinculado,
+        private async Task EjecutarAccion(ITelegramBotClient bot, long chatId, Cliente clienteVinculado,
             AccionConsulta accion, CancellationToken cancellationToken)
         {
             try
             {
+                if (accion == AccionConsulta.Agendar)
+                {
+                    CancelarVinculacion(chatId);
+                    await agendamiento.Iniciar(bot, chatId, clienteVinculado, cancellationToken);
+                    return;
+                }
+
                 if (accion == AccionConsulta.Vehiculos)
                 {
                     var vehiculos = vehiculoService.ConsultarPorClienteCedula(clienteVinculado.Cedula);
@@ -227,7 +259,10 @@ namespace TelegramBot
             {
                 Console.Error.WriteLine("No se pudo consultar información del cliente en Telegram: " + ex);
                 await bot.SendMessage(chatId,
-                    "No pude consultar tus datos en este momento. Inténtalo más tarde.", cancellationToken: cancellationToken);
+                    accion == AccionConsulta.Agendar
+                        ? "No pude iniciar el agendamiento. Inténtalo más tarde."
+                        : "No pude consultar tus datos en este momento. Inténtalo más tarde.",
+                    cancellationToken: cancellationToken);
             }
         }
 
@@ -276,7 +311,7 @@ namespace TelegramBot
         private static Task PedirChatPrivado(ITelegramBotClient bot, long chatId, CancellationToken cancellationToken)
         {
             return bot.SendMessage(chatId,
-                "Por seguridad, la vinculación debe hacerse en un chat privado con GOT-AUTO. Abre el bot directamente y escribe /vincular.",
+                "Abre un chat privado con GOT-AUTO y escribe /menu para consultar tus datos o agendar.",
                 cancellationToken: cancellationToken);
         }
 
@@ -285,6 +320,7 @@ namespace TelegramBot
             return new InlineKeyboardMarkup(new[]
             {
                 new[] { InlineKeyboardButton.WithCallbackData("🧰 Servicios", "servicios") },
+                new[] { InlineKeyboardButton.WithCallbackData("📅 Agendar cita", "agendar") },
                 new[] { InlineKeyboardButton.WithCallbackData("📅 Mis citas", "citas") },
                 new[] { InlineKeyboardButton.WithCallbackData("🚗 Mis vehículos", "vehiculos") }
             });
@@ -331,7 +367,7 @@ namespace TelegramBot
         }
 
         private enum Paso { EsperandoCedula, EsperandoCodigo }
-        private enum AccionConsulta { Citas, Vehiculos }
+        private enum AccionConsulta { Citas, Vehiculos, Agendar }
 
         private sealed class PasoConversacion
         {

@@ -1,5 +1,6 @@
 using DATOS;
 using ENTIDADES;
+using Oracle.ManagedDataAccess.Client;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -37,6 +38,75 @@ namespace LOGICA
             return GuardarOActualizar(0, fecha, comentario, estado, placa, cedulaEmpleado, servicioId);
         }
 
+        public Agenda AgendarCliente(string cedulaCliente, string placa, int servicioId, DateTime fecha,
+            DateTime ahora, out string mensaje, out bool puedeCambiarFecha)
+        {
+            mensaje = null;
+            puedeCambiarFecha = false;
+            fecha = new DateTime(fecha.Year, fecha.Month, fecha.Day, fecha.Hour, fecha.Minute, 0);
+            if (fecha <= ahora || fecha > ahora.AddYears(5))
+            {
+                mensaje = "Selecciona una fecha y hora futura dentro de los próximos cinco años.";
+                puedeCambiarFecha = true;
+                return null;
+            }
+
+            Vehiculo vehiculo = vehiculoRepositorio.BuscarPlaca(placa);
+            if (string.IsNullOrWhiteSpace(cedulaCliente) || vehiculo == null ||
+                !string.Equals(vehiculo.Cliente?.Cedula, cedulaCliente, StringComparison.Ordinal))
+            {
+                mensaje = "Ese vehículo ya no está asociado a tu cuenta.";
+                return null;
+            }
+
+            Servicio servicio = articuloRepositorio.BuscarId(servicioId) as Servicio;
+            if (servicio == null || servicio.Duracion < 1)
+            {
+                mensaje = "Ese servicio ya no está disponible para agendar.";
+                return null;
+            }
+
+            TimeSpan duracion = TimeSpan.FromMinutes(servicio.Duracion);
+            List<Agenda> cruces = repositorio.Consultar()
+                .Where(cita => cita.Estado != "CANCELADA" && SeCruzaCon(cita, fecha, duracion)).ToList();
+            if (cruces.Any(cita => cita.Vehiculo.Placa == placa))
+            {
+                mensaje = "Tu vehículo ya tiene una cita que se cruza con ese horario.";
+                puedeCambiarFecha = true;
+                return null;
+            }
+
+            var ocupados = new HashSet<string>(cruces.Select(cita => cita.Empleado.Cedula), StringComparer.Ordinal);
+            Empleado empleado = empleadoRepositorio.Consultar()
+                .FirstOrDefault(candidato => candidato.Activo && !ocupados.Contains(candidato.Cedula));
+            if (empleado == null)
+            {
+                mensaje = "No hay personal disponible para ese horario.";
+                puedeCambiarFecha = true;
+                return null;
+            }
+
+            var agenda = new Agenda
+            {
+                Fecha = fecha,
+                Estado = "PENDIENTE",
+                Vehiculo = vehiculo,
+                Empleado = empleado,
+                ArticuloServicio = servicio
+            };
+            try
+            {
+                repositorio.Guardar(agenda);
+                return agenda;
+            }
+            catch (OracleException ex) when (ex.Number == 20007)
+            {
+                mensaje = "El horario acaba de dejar de estar disponible.";
+                puedeCambiarFecha = true;
+                return null;
+            }
+        }
+
         public string Modificar(int agendaId, DateTime fecha, string comentario, string estado, string placa, string cedulaEmpleado, int servicioId)
         {
             return GuardarOActualizar(agendaId, fecha, comentario, estado, placa, cedulaEmpleado, servicioId);
@@ -71,15 +141,13 @@ namespace LOGICA
                 List<Agenda> citas = repositorio.Consultar();
                 TimeSpan duracionNueva = TimeSpan.FromMinutes(Math.Max(1, servicio.Duracion));
                 bool empleadoOcupado = citas.Any(a => a.AgendaID != agendaId && a.Estado != "CANCELADA" &&
-                    a.Empleado.Cedula == empleado.Cedula && SeCruzan(fecha, duracionNueva, a.Fecha,
-                        TimeSpan.FromMinutes(Math.Max(1, a.ArticuloServicio is Servicio s ? s.Duracion : 1))));
+                    a.Empleado.Cedula == empleado.Cedula && SeCruzaCon(a, fecha, duracionNueva));
                 if (estadoNormalizado != "CANCELADA" && (empleadoOcupado || (!disponible && actual == null && citas.Any(a => a.Estado != "CANCELADA" &&
                     a.Empleado.Cedula == empleado.Cedula && a.Fecha == fecha))))
                     return "El empleado ya tiene una cita que se cruza con ese horario. Elige otro horario o empleado.";
 
                 bool vehiculoOcupado = citas.Any(a => a.AgendaID != agendaId && a.Estado != "CANCELADA" &&
-                    a.Vehiculo.Placa == vehiculo.Placa && SeCruzan(fecha, duracionNueva, a.Fecha,
-                        TimeSpan.FromMinutes(Math.Max(1, a.ArticuloServicio is Servicio servicioExistente ? servicioExistente.Duracion : 1))));
+                    a.Vehiculo.Placa == vehiculo.Placa && SeCruzaCon(a, fecha, duracionNueva));
                 if (estadoNormalizado != "CANCELADA" && vehiculoOcupado) return "El vehículo ya tiene una cita a esa fecha y hora.";
 
                 var agenda = new Agenda
@@ -128,9 +196,11 @@ namespace LOGICA
             return estados.FirstOrDefault(e => string.Equals(e, estado.Trim(), StringComparison.OrdinalIgnoreCase));
         }
 
-        private static bool SeCruzan(DateTime inicioA, TimeSpan duracionA, DateTime inicioB, TimeSpan duracionB)
+        private static bool SeCruzaCon(Agenda cita, DateTime inicio, TimeSpan duracion)
         {
-            return inicioA < inicioB.Add(duracionB) && inicioB < inicioA.Add(duracionA);
+            var servicio = cita.ArticuloServicio as Servicio;
+            int minutos = Math.Max(1, servicio?.Duracion ?? 1);
+            return cita.Fecha < inicio.Add(duracion) && inicio < cita.Fecha.AddMinutes(minutos);
         }
 
 
