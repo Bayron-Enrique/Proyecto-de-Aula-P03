@@ -6,6 +6,8 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
 using Telegram.Bot;
 using Telegram.Bot.Polling;
 using Telegram.Bot.Types;
@@ -19,6 +21,7 @@ namespace TelegramBot
     {
         private readonly TelegramBotClient cliente;
         private readonly VinculacionTelegramService vinculacion;
+        private const string PrefijoPlacaMantenimiento = "mantenimiento_placa:";
         // Guarda en qué paso está cada chat: cédula o código.
         private readonly List<Conversacion> conversaciones = new List<Conversacion>();
         private readonly object candadoConversaciones = new object();
@@ -115,7 +118,7 @@ namespace TelegramBot
                     {
                         Cliente clienteVinculado = vinculacion.BuscarClienteVinculado(mensaje.Chat.Id);
                         if (clienteVinculado != null)
-                            await MostrarConsulta(bot, mensaje.Chat.Id, clienteVinculado, estado.Accion.Value, cancellationToken);
+                            await MostrarConsulta(bot, mensaje.Chat.Id, estado.Accion.Value, cancellationToken);
                     }
                     return;
                 }
@@ -148,7 +151,18 @@ namespace TelegramBot
                 return;
             }
 
+            if (callback.Data == "menu_principal")
+            {
+                await bot.SendMessage(callback.Message.Chat.Id, "¿Qué necesitas consultar?",
+                    replyMarkup: CrearMenu(), cancellationToken: cancellationToken);
+                return;
+            }
+
+            string placaMantenimiento = callback.Data?.StartsWith(PrefijoPlacaMantenimiento, StringComparison.Ordinal) == true
+                ? callback.Data.Substring(PrefijoPlacaMantenimiento.Length) : null;
             AccionConsulta? accion = callback.Data == "citas" ? AccionConsulta.Citas :
+                callback.Data == "citas_historial" ? AccionConsulta.HistorialCitas :
+                callback.Data == "mantenimientos" || placaMantenimiento != null ? AccionConsulta.Mantenimientos :
                 callback.Data == "vehiculos" ? AccionConsulta.Vehiculos : (AccionConsulta?)null;
             if (accion == null)
             {
@@ -163,12 +177,19 @@ namespace TelegramBot
                 return;
             }
 
+            if (placaMantenimiento != null)
+            {
+                await MostrarConsulta(bot, callback.Message.Chat.Id, AccionConsulta.Mantenimientos,
+                    cancellationToken, placaMantenimiento);
+                return;
+            }
+
             try
             {
                 Cliente clienteVinculado = vinculacion.BuscarClienteVinculado(callback.Message.Chat.Id);
                 if (clienteVinculado != null)
                 {
-                    await MostrarConsulta(bot, callback.Message.Chat.Id, clienteVinculado, accion.Value, cancellationToken);
+                    await MostrarConsulta(bot, callback.Message.Chat.Id, accion.Value, cancellationToken);
                     return;
                 }
             }
@@ -191,11 +212,17 @@ namespace TelegramBot
                 cancellationToken: cancellationToken);
         }
 
-        private async Task MostrarConsulta(ITelegramBotClient bot, long chatId, Cliente clienteVinculado,
-            AccionConsulta accion, CancellationToken cancellationToken)
+        private async Task MostrarConsulta(ITelegramBotClient bot, long chatId,
+            AccionConsulta accion, CancellationToken cancellationToken, string placaMantenimiento = null)
         {
             try
             {
+                if (accion == AccionConsulta.Mantenimientos)
+                {
+                    await EnviarMantenimientos(bot, chatId, placaMantenimiento, cancellationToken);
+                    return;
+                }
+
                 if (accion == AccionConsulta.Vehiculos)
                 {
                     var vehiculos = vinculacion.ConsultarVehiculosVinculados(chatId);
@@ -207,15 +234,10 @@ namespace TelegramBot
                     return;
                 }
 
-                var citas = vinculacion.ConsultarCitasVinculadas(chatId)
-                    .OrderByDescending(c => c.Fecha).ToList();
-                string respuesta = citas.Count == 0
-                    ? "No encontramos citas asociadas a tus vehículos."
-                    : "Tus citas:\n" + string.Join("\n", citas.Select(c =>
-                        "• " + c.Fecha.ToString("dd/MM/yyyy HH:mm") + " — " + c.Vehiculo.Placa +
-                        " — " + (c.ArticuloServicio == null ? "Servicio" : c.ArticuloServicio.Nombre) +
-                        " — " + c.Estado));
-                await bot.SendMessage(chatId, respuesta, cancellationToken: cancellationToken);
+                var zonaTaller = TimeZoneInfo.FindSystemTimeZoneById("SA Pacific Standard Time");
+                var ahora = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, zonaTaller);
+                var citas = VinculacionTelegramService.ClasificarCitas(vinculacion.ConsultarCitasVinculadas(chatId), ahora);
+                await EnviarCitas(bot, chatId, citas, accion == AccionConsulta.HistorialCitas, cancellationToken);
             }
             catch (Exception ex)
             {
@@ -223,6 +245,102 @@ namespace TelegramBot
                 await bot.SendMessage(chatId,
                     "No pude consultar tus datos en este momento. Inténtalo más tarde.", cancellationToken: cancellationToken);
             }
+        }
+
+        private async Task EnviarMantenimientos(ITelegramBotClient bot, long chatId, string placa, CancellationToken cancellationToken)
+        {
+            if (placa == null)
+            {
+                var vehiculos = vinculacion.ConsultarVehiculosVinculados(chatId);
+                var opciones = vehiculos.OrderBy(v => v.Placa)
+                    .Select(v => new[] { InlineKeyboardButton.WithCallbackData(v.Placa, PrefijoPlacaMantenimiento + v.Placa) }).ToList();
+                opciones.Add(new[] { InlineKeyboardButton.WithCallbackData("← Volver al menú", "menu_principal") });
+                string mensaje = vehiculos.Count == 0
+                    ? "No tienes vehículos asociados a tu cuenta."
+                    : "🔧 Mis mantenimientos\nElige la placa del vehículo.";
+                await bot.SendMessage(chatId, mensaje, replyMarkup: new InlineKeyboardMarkup(opciones),
+                    cancellationToken: cancellationToken);
+                return;
+            }
+
+            var recordatorios = vinculacion.ConsultarMantenimientosVinculados(chatId, placa);
+            var volver = new InlineKeyboardMarkup(InlineKeyboardButton.WithCallbackData("← Volver a mis vehículos", "mantenimientos"));
+            if (recordatorios == null)
+            {
+                await bot.SendMessage(chatId, "Esta placa no está disponible para tu cuenta. Vuelve a elegir uno de tus vehículos.",
+                    replyMarkup: volver, cancellationToken: cancellationToken);
+                return;
+            }
+
+            var lineas = new List<string> { "🔧 Mantenimientos · " + placa.Trim().ToUpperInvariant() };
+            if (recordatorios.Count == 0) lineas.Add("Este vehículo no tiene recordatorios de mantenimiento registrados.");
+            else
+            {
+                foreach (var recordatorio in recordatorios)
+                {
+                    string fecha = recordatorio.Fecha == DateTime.MinValue ? "Sin fecha" :
+                        recordatorio.Fecha.ToString("dd'/'MM'/'yyyy HH':'mm", CultureInfo.InvariantCulture);
+                    string articulo = recordatorio.Articulo?.Nombre ?? "Sin artículo o servicio";
+                    string estado = string.IsNullOrWhiteSpace(recordatorio.Estado) ? "Sin estado" : recordatorio.Estado.Trim();
+                    lineas.Add($"• {fecha} — {articulo} — {estado}");
+                }
+            }
+            await EnviarLineas(bot, chatId, lineas, volver, cancellationToken);
+        }
+
+        private static async Task EnviarCitas(ITelegramBotClient bot, long chatId,
+            VinculacionTelegramService.CitasClasificadas citas, bool historial, CancellationToken cancellationToken)
+        {
+            var lineas = new List<string> { historial ? "📚 Historial de mis citas" : "📅 Mis citas" };
+            InlineKeyboardMarkup boton = null;
+            if (historial)
+            {
+                if (citas.Historial.Count == 0) lineas.Add("No tienes citas completadas ni canceladas.");
+                else lineas.AddRange(citas.Historial.Select(FormatearCita));
+                boton = new InlineKeyboardMarkup(InlineKeyboardButton.WithCallbackData("← Volver a Mis citas", "citas"));
+            }
+            else
+            {
+                AgregarSeccionCitas(lineas, "🔧 EN PROCESO", citas.EnProceso);
+                AgregarSeccionCitas(lineas, "🗓 Próximas · PENDIENTES", citas.Proximas);
+                if (citas.Proximas.Count == 0) lineas.Add("\nNo tienes próximas citas pendientes.");
+                AgregarSeccionCitas(lineas, "⚠️ Fecha pasada · siguen PENDIENTES", citas.PendientesPasadas);
+                if (citas.Historial.Count > 0)
+                    boton = new InlineKeyboardMarkup(InlineKeyboardButton.WithCallbackData("📚 Ver historial", "citas_historial"));
+            }
+
+            await EnviarLineas(bot, chatId, lineas, boton, cancellationToken);
+        }
+
+        private static async Task EnviarLineas(ITelegramBotClient bot, long chatId, List<string> lineas,
+            InlineKeyboardMarkup boton, CancellationToken cancellationToken)
+        {
+            // Enviar por bloques de líneas para respetar el límite del mensaje de Telegram.
+            var mensaje = new StringBuilder();
+            foreach (string linea in lineas)
+            {
+                if (mensaje.Length + linea.Length + 1 > 4000)
+                {
+                    await bot.SendMessage(chatId, mensaje.ToString(), cancellationToken: cancellationToken);
+                    mensaje.Clear();
+                    mensaje.AppendLine(lineas[0]);
+                }
+                mensaje.AppendLine(linea);
+            }
+            await bot.SendMessage(chatId, mensaje.ToString(), replyMarkup: boton, cancellationToken: cancellationToken);
+        }
+
+        private static void AgregarSeccionCitas(List<string> lineas, string titulo, List<Agenda> citas)
+        {
+            if (citas.Count == 0) return;
+            lineas.Add("\n" + titulo);
+            lineas.AddRange(citas.Select(FormatearCita));
+        }
+
+        private static string FormatearCita(Agenda cita)
+        {
+            string fecha = cita.Fecha.ToString("dd'/'MM'/'yyyy HH':'mm", CultureInfo.InvariantCulture);
+            return $"• {fecha} — {cita.Vehiculo?.Placa ?? "Sin placa"} — {cita.ArticuloServicio?.Nombre ?? "Servicio"} — {cita.Estado?.Trim()}";
         }
 
         private static bool EsChatPrivado(Message mensaje)
@@ -280,7 +398,8 @@ namespace TelegramBot
             {
                 new[] { InlineKeyboardButton.WithCallbackData("🧰 Servicios", "servicios") },
                 new[] { InlineKeyboardButton.WithCallbackData("📅 Mis citas", "citas") },
-                new[] { InlineKeyboardButton.WithCallbackData("🚗 Mis vehículos", "vehiculos") }
+                new[] { InlineKeyboardButton.WithCallbackData("🚗 Mis vehículos", "vehiculos") },
+                new[] { InlineKeyboardButton.WithCallbackData("🔧 Mis mantenimientos", "mantenimientos") }
             });
         }
 
@@ -325,7 +444,7 @@ namespace TelegramBot
         }
 
         private enum Paso { EsperandoCedula, EsperandoCodigo }
-        private enum AccionConsulta { Citas, Vehiculos }
+        private enum AccionConsulta { Citas, Vehiculos, HistorialCitas, Mantenimientos }
 
         private sealed class PasoConversacion
         {
