@@ -13,12 +13,6 @@ namespace TelegramBot.Host
         [STAThread]
         private static void Main(string[] argumentos)
         {
-            if (argumentos.Length == 1 && argumentos[0] == "--simular-cita")
-            {
-                SimuladorAgendamiento.EjecutarAsync().GetAwaiter().GetResult();
-                return;
-            }
-
             // Muestra en la consola los errores técnicos que LOGICA registra con Trace.
             Trace.Listeners.Add(new TextWriterTraceListener(Console.Error));
             Trace.AutoFlush = true;

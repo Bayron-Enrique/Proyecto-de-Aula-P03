@@ -91,7 +91,6 @@
   <ItemGroup>
     <Compile Include="AgendamientoTelegram.cs" />
     <Compile Include="BotTelegram.cs" />
-    <Compile Include="SimuladorAgendamiento.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>
