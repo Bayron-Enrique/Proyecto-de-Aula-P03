@@ -57,8 +57,12 @@ namespace TelegramBot
                 if (texto.StartsWith("/start", StringComparison.OrdinalIgnoreCase) ||
                     texto.StartsWith("/menu", StringComparison.OrdinalIgnoreCase))
                 {
+                    bool habiaVinculacion = BuscarConversacion(mensaje.Chat.Id) != null;
+                    if (habiaVinculacion) CancelarVinculacion(mensaje.Chat.Id);
                     await bot.SendMessage(mensaje.Chat.Id,
-                        "¡Hola! 👋 Soy el asistente de GOT-AUTO. ¿Qué necesitas consultar?",
+                        habiaVinculacion
+                            ? "La vinculación pendiente se canceló. Elige una opción o escribe /vincular para empezar de nuevo."
+                            : "¡Hola! 👋 Soy el asistente de GOT-AUTO. ¿Qué necesitas consultar?",
                         replyMarkup: CrearMenu(), cancellationToken: cancellationToken);
                     return;
                 }
@@ -79,6 +83,7 @@ namespace TelegramBot
                         return;
                     }
 
+                    CancelarVinculacion(mensaje.Chat.Id);
                     GuardarConversacion(mensaje.Chat.Id, new PasoConversacion { Paso = Paso.EsperandoCedula });
                     await bot.SendMessage(mensaje.Chat.Id,
                         "Escribe tu número de cédula para iniciar la vinculación. Envíalo solo en este chat privado.",
@@ -108,23 +113,22 @@ namespace TelegramBot
 
                     bool vinculado;
                     string resultado = vinculacion.ConfirmarCodigo(mensaje.Chat.Id, texto, out vinculado);
-                    if (vinculado || !vinculacion.HaySolicitudPendiente(mensaje.Chat.Id))
+                    bool permiteReintento = !vinculado && vinculacion.HaySolicitudPendiente(mensaje.Chat.Id);
+                    if (!permiteReintento)
                         EliminarConversacion(mensaje.Chat.Id);
                     await bot.SendMessage(mensaje.Chat.Id, resultado,
-                        replyMarkup: vinculado ? CrearMenu() : CrearBotonCancelar(),
+                        replyMarkup: permiteReintento ? CrearBotonCancelar() : CrearMenu(),
                         cancellationToken: cancellationToken);
 
                     if (vinculado && estado != null && estado.Accion != null)
                     {
-                        Cliente clienteVinculado = vinculacion.BuscarClienteVinculado(mensaje.Chat.Id);
-                        if (clienteVinculado != null)
-                            await MostrarConsulta(bot, mensaje.Chat.Id, estado.Accion.Value, cancellationToken);
+                        await MostrarConsulta(bot, mensaje.Chat.Id, estado.Accion.Value, cancellationToken);
                     }
                     return;
                 }
 
                 await bot.SendMessage(mensaje.Chat.Id,
-                    "Escribe /start para ver las opciones o /vincular para asociar tu cuenta.",
+                    "Escribe /start para ver las opciones. Si tenías una vinculación pendiente, vuelve a iniciarla con /vincular.",
                     cancellationToken: cancellationToken);
                 return;
             }
@@ -147,12 +151,14 @@ namespace TelegramBot
 
             if (callback.Data == "servicios")
             {
-                await bot.SendMessage(callback.Message.Chat.Id, ConsultarServicios(), cancellationToken: cancellationToken);
+                CancelarVinculacion(callback.Message.Chat.Id);
+                await EnviarLineas(bot, callback.Message.Chat.Id, ConsultarServicios(), CrearBotonVolverMenu(), cancellationToken);
                 return;
             }
 
             if (callback.Data == "menu_principal")
             {
+                CancelarVinculacion(callback.Message.Chat.Id);
                 await bot.SendMessage(callback.Message.Chat.Id, "¿Qué necesitas consultar?",
                     replyMarkup: CrearMenu(), cancellationToken: cancellationToken);
                 return;
@@ -177,6 +183,7 @@ namespace TelegramBot
                 return;
             }
 
+            CancelarVinculacion(callback.Message.Chat.Id);
             if (placaMantenimiento != null)
             {
                 await MostrarConsulta(bot, callback.Message.Chat.Id, AccionConsulta.Mantenimientos,
@@ -226,11 +233,11 @@ namespace TelegramBot
                 if (accion == AccionConsulta.Vehiculos)
                 {
                     var vehiculos = vinculacion.ConsultarVehiculosVinculados(chatId);
-                    string texto = vehiculos.Count == 0
-                        ? "No encontramos vehículos asociados a tu cuenta."
-                        : "Tus vehículos:\n" + string.Join("\n", vehiculos.Select(v =>
-                            "• " + v.Placa + " — " + (v.Marca ?? "") + " " + (v.Linea ?? "") + " (" + v.Modelo + ")"));
-                    await bot.SendMessage(chatId, texto, cancellationToken: cancellationToken);
+                    var lineas = new List<string> { "Tus vehículos:" };
+                    if (vehiculos.Count == 0) lineas.Add("No encontramos vehículos asociados a tu cuenta.");
+                    else lineas.AddRange(vehiculos.Select(v =>
+                        "• " + v.Placa + " — " + (v.Marca ?? "") + " " + (v.Linea ?? "") + " (" + v.Modelo + ")"));
+                    await EnviarLineas(bot, chatId, lineas, CrearBotonVolverMenu(), cancellationToken);
                     return;
                 }
 
@@ -292,12 +299,12 @@ namespace TelegramBot
             VinculacionTelegramService.CitasClasificadas citas, bool historial, CancellationToken cancellationToken)
         {
             var lineas = new List<string> { historial ? "📚 Historial de mis citas" : "📅 Mis citas" };
-            InlineKeyboardMarkup boton = null;
+            var botones = new List<InlineKeyboardButton[]>();
             if (historial)
             {
                 if (citas.Historial.Count == 0) lineas.Add("No tienes citas completadas ni canceladas.");
                 else lineas.AddRange(citas.Historial.Select(FormatearCita));
-                boton = new InlineKeyboardMarkup(InlineKeyboardButton.WithCallbackData("← Volver a Mis citas", "citas"));
+                botones.Add(new[] { InlineKeyboardButton.WithCallbackData("← Volver a Mis citas", "citas") });
             }
             else
             {
@@ -306,10 +313,11 @@ namespace TelegramBot
                 if (citas.Proximas.Count == 0) lineas.Add("\nNo tienes próximas citas pendientes.");
                 AgregarSeccionCitas(lineas, "⚠️ Fecha pasada · siguen PENDIENTES", citas.PendientesPasadas);
                 if (citas.Historial.Count > 0)
-                    boton = new InlineKeyboardMarkup(InlineKeyboardButton.WithCallbackData("📚 Ver historial", "citas_historial"));
+                    botones.Add(new[] { InlineKeyboardButton.WithCallbackData("📚 Ver historial", "citas_historial") });
             }
 
-            await EnviarLineas(bot, chatId, lineas, boton, cancellationToken);
+            botones.Add(new[] { BotonVolverMenu() });
+            await EnviarLineas(bot, chatId, lineas, new InlineKeyboardMarkup(botones), cancellationToken);
         }
 
         private static async Task EnviarLineas(ITelegramBotClient bot, long chatId, List<string> lineas,
@@ -417,23 +425,29 @@ namespace TelegramBot
             EliminarConversacion(chatId);
         }
 
-        private static string ConsultarServicios()
+        private static InlineKeyboardButton BotonVolverMenu() =>
+            InlineKeyboardButton.WithCallbackData("← Volver al menú", "menu_principal");
+
+        private static InlineKeyboardMarkup CrearBotonVolverMenu() => new InlineKeyboardMarkup(BotonVolverMenu());
+
+        private static List<string> ConsultarServicios()
         {
+            var lineas = new List<string> { "Servicios disponibles:" };
             try
             {
                 var articulos = new ArticuloService(new ArticuloRepository(), new ProveedorRepository())
                     .ConsultarCatalogoPublico().OrderBy(servicio => servicio.Nombre).ToList();
-                if (articulos.Count == 0) return "Por ahora no hay servicios registrados.";
-
-                return "Servicios disponibles:\n" + string.Join("\n", articulos.Select(servicio =>
+                if (articulos.Count == 0) lineas.Add("Por ahora no hay servicios registrados.");
+                else lineas.AddRange(articulos.Select(servicio =>
                     "• " + servicio.Nombre + " — " + servicio.PrecioVenta.ToString("C") +
                     (servicio.Duracion > 0 ? " · " + servicio.Duracion + " min" : string.Empty)));
             }
             catch (Exception ex)
             {
                 Console.Error.WriteLine("No se pudieron consultar servicios desde Telegram: " + ex);
-                return "No pude consultar los servicios en este momento. Inténtalo más tarde.";
+                lineas.Add("No pude consultar los servicios en este momento. Inténtalo más tarde.");
             }
+            return lineas;
         }
 
         private static Task ProcesarErrorAsync(ITelegramBotClient bot, Exception exception,

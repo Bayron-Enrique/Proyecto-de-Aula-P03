@@ -94,7 +94,9 @@ namespace LOGICA
                     codigo.Trim() != solicitud.Codigo)
                 {
                     solicitud.Intentos++;
-                    if (solicitud.Intentos >= IntentosPermitidos) solicitudes.Remove(solicitud);
+                    if (solicitud.Intentos < IntentosPermitidos)
+                        return "El código no coincide. Revisa tu correo e inténtalo otra vez o escribe /cancelar.";
+                    solicitudes.Remove(solicitud);
                     return MensajeCodigoIncorrecto();
                 }
 
@@ -105,12 +107,12 @@ namespace LOGICA
             {
                 clientes.VincularTelegram(solicitud.Cedula, chatId);
                 vinculado = true;
-                return "¡Listo! Tu cuenta quedó vinculada. Ya puedes consultar tus citas y vehículos.";
+                return "¡Listo! Tu cuenta quedó vinculada. Ya puedes consultar tus citas, vehículos y mantenimientos.";
             }
             catch (Exception error)
             {
                 Trace.TraceError("Error al vincular el chat de Telegram: " + error);
-                return "No pudimos completar la vinculación. Inténtalo más tarde o contacta al taller.";
+                return "No pudimos completar la vinculación. Usa /vincular para empezar de nuevo o contacta al taller.";
             }
         }
 
