@@ -178,6 +178,12 @@
     <Compile Include="FrmFacturacion.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="FrmConsumoRepuestosServicio.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="FrmConsumoRepuestosServicio.Designer.cs">
+      <DependentUpon>FrmConsumoRepuestosServicio.cs</DependentUpon>
+    </Compile>
     <Compile Include="FrmEmpleados.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -283,6 +289,18 @@
     <Content Include="Logotipo-GOT-AUTO-con-engranaje-azul-cropped.ico" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+  <Target Name="BuildAndCopyTelegramBotHost" AfterTargets="Build">
+    <MSBuild Projects="..\TelegramBot.Host\TelegramBot.Host.csproj"
+             Targets="Build"
+             Properties="Configuration=$(Configuration);Platform=AnyCPU" />
+    <MakeDir Directories="$(TargetDir)TelegramBotHost" />
+    <ItemGroup>
+      <TelegramBotHostOutput Include="..\TelegramBot.Host\bin\$(Configuration)\**\*.*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(TelegramBotHostOutput)"
+          DestinationFiles="@(TelegramBotHostOutput-&gt;'$(TargetDir)TelegramBotHost\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+  </Target>
   <Import Project="..\packages\System.ValueTuple.4.6.2\build\net471\System.ValueTuple.targets" Condition="Exists('..\packages\System.ValueTuple.4.6.2\build\net471\System.ValueTuple.targets')" />
   <Target Name="EnsureNuGetPackageBuildImports" BeforeTargets="PrepareForBuild">
     <PropertyGroup>
