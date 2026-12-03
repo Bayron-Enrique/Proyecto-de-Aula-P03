@@ -18,6 +18,7 @@ namespace LOGICA
         ArticuloRepository articuloRepositorio;
         private readonly VehiculoRepository vehiculoRepositorio;
         private readonly AgendaRepository agendaRepositorio;
+        private readonly ServicioRepuestoService servicioRepuestoService;
 
         public FacturaService(
             FacturaRepository repositorio,
@@ -45,6 +46,7 @@ namespace LOGICA
             this.empleadoRepositorio = empleadoRepositorio;
             this.articuloRepositorio = articuloRepositorio;
             this.detalleRepositorio = detalleRepositorio;
+            this.servicioRepuestoService = new ServicioRepuestoService(new ServicioRepuestoRepository());
             this.vehiculoRepositorio = new VehiculoRepository();
             this.agendaRepositorio = new AgendaRepository();
         }
@@ -53,13 +55,19 @@ namespace LOGICA
         {
             try
             {
+                bool administrador = SesionActual.CargoAdministrador(SesionActual.VerificarEmpleado().Cargo);
                 if (factura == null) return "No hay datos del documento para guardar.";
                 if (factura.Fecha.Year < 2000 || factura.Fecha > DateTime.Now) return "La fecha del documento debe ser válida y no futura.";
                 factura.TipoDocumento = (factura.TipoDocumento ?? string.Empty).Trim().ToUpperInvariant();
                 if (factura.TipoDocumento != "VENTA" && factura.TipoDocumento != "COTIZACION") return "Selecciona VENTA o COTIZACION.";
+                if (!administrador && factura.TipoDocumento != "COTIZACION") return "Solo un administrador puede emitir ventas.";
+                if (!administrador && factura.Detalles?.Any(d => d != null && d.Descuento != 0) == true)
+                    return "Solo un administrador puede aplicar descuentos.";
                 if (factura.Cliente == null || string.IsNullOrWhiteSpace(factura.Cliente.Cedula)) return "Selecciona un cliente.";
                 if (factura.Empleado == null || string.IsNullOrWhiteSpace(factura.Empleado.Cedula)) return "Selecciona el empleado que atiende.";
                 string estadoPago = (factura.EstadoPago ?? "Pendiente").Trim();
+                if (!administrador && !string.Equals(estadoPago, "Pendiente", StringComparison.OrdinalIgnoreCase))
+                    return "Las cotizaciones del personal del taller se registran como pendientes.";
                 if (string.Equals(estadoPago, "Anulada", StringComparison.OrdinalIgnoreCase))
                     return "No se puede crear un documento anulado. Usa Anular documento sobre una venta o cotización existente.";
                 if (!string.Equals(estadoPago, "Pendiente", StringComparison.OrdinalIgnoreCase) &&
@@ -74,7 +82,7 @@ namespace LOGICA
                 Cliente cliente = clienteRepositorio.BuscarCedula(factura.Cliente.Cedula);
                 Empleado empleado = empleadoRepositorio.BuscarCedula(factura.Empleado.Cedula);
                 if (cliente == null) return "El cliente seleccionado ya no existe.";
-                if (empleado == null || !empleado.Activo) return "El empleado seleccionado no existe o está inactivo.";
+                if (!SesionActual.EmpleadoValido(empleado)) return "El empleado seleccionado debe estar activo y tener un cargo válido.";
                 factura.Cliente = cliente;
                 factura.Empleado = empleado;
 
@@ -101,9 +109,11 @@ namespace LOGICA
 
                 foreach (DetalleFactura detalle in factura.Detalles)
                 {
-                    if (detalle == null || detalle.Articulo == null || detalle.Cantidad < 1) return "Cada línea debe tener un artículo y una cantidad positiva.";
+                    if (detalle == null || detalle.Articulo == null || detalle.Cantidad <= 0m || Math.Round(detalle.Cantidad, 2) != detalle.Cantidad) return "Cada línea debe tener un artículo y una cantidad positiva de hasta dos decimales.";
                     Articulo articulo = articuloRepositorio.BuscarId(detalle.Articulo.ArticuloId);
                     if (articulo == null) return "Uno de los artículos ya no existe.";
+                    if (!administrador && detalle.ValorUnitario != 0 && detalle.ValorUnitario != articulo.PrecioVenta)
+                        return "El precio de " + articulo.Nombre + " debe coincidir con el catálogo. Actualiza el artículo del detalle.";
                     decimal bruto = articulo.PrecioVenta * detalle.Cantidad;
                     if (bruto > 99999999.99m) return "El subtotal de cada línea no puede superar 99.999.999,99 por el límite de Oracle.";
                     if (detalle.Descuento < 0 || detalle.Descuento > bruto || Math.Round(detalle.Descuento, 2) != detalle.Descuento)
@@ -132,14 +142,66 @@ namespace LOGICA
         {
             try
             {
+                SesionActual.ExigirAdministrador();
                 repositorio.ConvertirCotizacionEnVenta(facturaId);
                 return "La cotización se convirtió en venta y se actualizó el inventario.";
             }
             catch (Exception ex) { return "No se pudo convertir la cotización: " + ex.Message; }
         }
 
+        public List<ServicioRepuesto> ConsultarKitServicio(int servicioId)
+        {
+            return servicioRepuestoService.ConsultarPorServicio(servicioId);
+        }
+
+        public string ConfirmarConsumoRepuestosServicio(int facturaId, IList<ServicioRepuesto> consumos)
+        {
+            try
+            {
+                if (facturaId <= 0) return "Selecciona una cotización válida.";
+                if (consumos == null) return "No se recibieron las cantidades usadas.";
+                foreach (ServicioRepuesto item in consumos)
+                {
+                    if (item == null || item.CantidadUsada < 0m || Math.Round(item.CantidadUsada, 2) != item.CantidadUsada)
+                        return "La cantidad usada no puede ser negativa y admite máximo dos decimales.";
+                    if (item.CantidadUsada > item.StockActual)
+                        return "Stock insuficiente para " + item.NombreRepuesto + ". Disponible: " + item.StockActual.ToString("0.##") + ".";
+                }
+                Factura factura = BuscarId(facturaId);
+                if (factura == null) return "No se encontró la cotización.";
+                if (!string.Equals(factura.TipoDocumento, "COTIZACION", StringComparison.OrdinalIgnoreCase))
+                    return "El documento seleccionado ya no es una cotización.";
+                repositorio.ConfirmarConsumoKitYConvertir(factura, consumos);
+                return "Se confirmó el consumo, se actualizó la cotización y se convirtió en venta.";
+            }
+            catch (Exception ex) { return "No se pudo confirmar el consumo: " + ex.Message; }
+        }
+
+        public string ConfirmarConsumoRepuestosServicio(Factura factura, IList<ServicioRepuesto> consumos)
+        {
+            if (factura == null) return "No hay una venta para guardar.";
+            if (!string.Equals(factura.TipoDocumento, "VENTA", StringComparison.OrdinalIgnoreCase))
+                return "El consumo real se confirma al registrar una venta.";
+            if (consumos == null) return "No se recibieron las cantidades usadas.";
+            foreach (var grupo in consumos.Where(x => x != null && x.CantidadUsada > 0m).GroupBy(x => x.RepuestoArticuloId))
+            {
+                ServicioRepuesto item = grupo.First();
+                decimal usado = grupo.Sum(x => x.CantidadUsada);
+                if (usado < 0m || Math.Round(usado, 2) != usado)
+                    return "La cantidad usada debe ser positiva y admite máximo dos decimales.";
+                if (usado > grupo.Min(x => x.StockActual))
+                    return "Stock insuficiente para " + item.NombreRepuesto + ". Disponible: " + grupo.Min(x => x.StockActual).ToString("0.##") + ".";
+                decimal enFactura = factura.Detalles.Where(d => d.Articulo is Repuesto && d.Articulo.ArticuloId == grupo.Key).Sum(d => d.Cantidad);
+                if (enFactura < usado)
+                    return "La cantidad usada de " + item.NombreRepuesto + " ya no está en el detalle de la venta. Agrégala nuevamente antes de guardar.";
+            }
+            // GuardarCompleto registra los detalles y descuenta el stock dentro de una transacción Oracle.
+            return GuardarDocumento(factura);
+        }
+
         public decimal TotalVentas()
         {
+            SesionActual.ExigirAdministrador();
             return repositorio.ObtenerTotalVentas();
         }
 
@@ -147,6 +209,7 @@ namespace LOGICA
         {
             try
             {
+                SesionActual.ExigirAdministrador();
                 if (facturaId <= 0) return "Selecciona un documento válido.";
                 repositorio.AnularDocumento(facturaId);
                 return "Documento anulado; si era una venta, el stock de repuestos fue devuelto al inventario.";
@@ -158,7 +221,8 @@ namespace LOGICA
         // BUSCAR FACTURA POR ID
         public Factura BuscarId(int facturaId)
         {
-            Factura factura = repositorio.BuscarId(facturaId);
+            bool administrador = SesionActual.CargoAdministrador(SesionActual.VerificarEmpleado().Cargo);
+            Factura factura = administrador ? repositorio.BuscarId(facturaId) : repositorio.ConsultarCotizaciones(facturaId).FirstOrDefault();
 
             if (factura != null)
             {
@@ -170,14 +234,24 @@ namespace LOGICA
 
         public List<Factura> ConsultarCabeceras()
         {
+            SesionActual.ExigirAdministrador();
             return repositorio.Consultar();
         }
 
         // CONSULTAR TODAS LAS FACTURAS
         public List<Factura> Consultar()
         {
-            List<Factura> facturas = ConsultarCabeceras();
+            return CompletarDetalles(ConsultarCabeceras());
+        }
 
+        public List<Factura> ConsultarHistorialPermitido()
+        {
+            bool administrador = SesionActual.CargoAdministrador(SesionActual.VerificarEmpleado().Cargo);
+            return administrador ? repositorio.Consultar() : repositorio.ConsultarCotizaciones();
+        }
+
+        private List<Factura> CompletarDetalles(List<Factura> facturas)
+        {
             foreach (Factura factura in facturas)
             {
                 factura.Detalles = detalleRepositorio.ConsultarPorFactura(factura.FacturaID);

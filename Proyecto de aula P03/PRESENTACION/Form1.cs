@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using ENTIDADES;
 using LOGICA;
+using DATOS;
 
 namespace PRESENTACION
 {
@@ -71,7 +72,7 @@ namespace PRESENTACION
         private void Menu_Click(object sender, EventArgs e)
         {
             PintarBotonActivo(btnAgenda);
-            AbrirFormularioHijo(new FrmAgenda());
+            AbrirModulo(() => new FrmAgenda());
         }
 
         bool sidebarExpand = true;
@@ -257,7 +258,7 @@ namespace PRESENTACION
         private void btnServicio_Click(object sender, EventArgs e)
         {
             PintarBotonActivo(btnServicio);
-            AbrirFormularioHijo(new FrmFacturacion());
+            AbrirModulo(() => new FrmFacturacion());
         }
 
         private void btnVehiculos_Click(object sender, EventArgs e)
@@ -265,7 +266,7 @@ namespace PRESENTACION
             PintarBotonActivo(btnVehiculos);
 
             // AGREGADO
-            AbrirFormularioHijo(new FrmVehiculos());
+            AbrirModulo(() => new FrmVehiculos());
         }
 
         private void btnClientes_Click(object sender, EventArgs e)
@@ -273,7 +274,7 @@ namespace PRESENTACION
             PintarBotonActivo(btnClientes);
 
             // AGREGADO
-            AbrirFormularioHijo(new FrmClientes());
+            AbrirModulo(() => new FrmClientes());
         }
 
         // ==========================================
@@ -296,6 +297,7 @@ namespace PRESENTACION
             btnProveedoresMenu = CrearBotonLateral("btnProveedoresMenu", "           Proveedores", btnProveedoresMenu_Click);
             btnMantenimientoMenu = CrearBotonLateral("btnMantenimientoMenu", "           Mantenimiento", btnMantenimientoMenu_Click);
             btnCerrarSesionMenu = CrearBotonLateral("btnCerrarSesionMenu", "           Cerrar sesión", btnCerrarSesionMenu_Click);
+            ActualizarAccesos();
             sidebar.Controls.SetChildIndex(btnCerrarSesionMenu.Parent, sidebar.Controls.Count - 1);
             separadorCierre = new Panel { Width = 251, Height = 10, Margin = Padding.Empty };
             sidebar.Controls.Add(separadorCierre);
@@ -418,6 +420,27 @@ namespace PRESENTACION
         // AGREGADO: ABRIR FORMULARIOS HIJOS
         // ==========================================
 
+        private void ActualizarAccesos()
+        {
+            btnEmpleadosMenu.Parent.Visible = btnProveedoresMenu.Parent.Visible = SesionActual.EsAdministrador;
+            if (labelUsuario != null) labelUsuario.Text = TextoUsuario();
+        }
+
+        private void AbrirModulo(Func<Form> crear, bool administrativo = false)
+        {
+            try
+            {
+                if (administrativo) SesionActual.ExigirAdministrador();
+                else SesionActual.VerificarEmpleado();
+                AbrirFormularioHijo(crear());
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, ex.Message, "Acceso al módulo", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            finally { ActualizarAccesos(); }
+        }
+
         private void AbrirFormularioHijo(Form formulario)
         {
             MdiClient areaContenido = Controls.OfType<MdiClient>().Single();
@@ -475,7 +498,7 @@ namespace PRESENTACION
             panel.AbrirCita += id =>
             {
                 PintarBotonActivo(btnAgenda);
-                AbrirFormularioHijo(new FrmAgenda(id));
+                AbrirModulo(() => new FrmAgenda(id));
             };
             AbrirFormularioHijo(panel);
         }
@@ -510,28 +533,59 @@ namespace PRESENTACION
             finally
             {
                 if (!panel.IsDisposed) panel.EstablecerCarga(false);
+                if (!IsDisposed) ActualizarAccesos();
             }
         }
 
         private void MostrarEmpleadoAutenticado()
         {
-            string nombre = empleadoAutenticado == null ? "Sesión" : (empleadoAutenticado.Nombre + " " + empleadoAutenticado.Apellido).Trim();
-            string cargo = empleadoAutenticado == null || empleadoAutenticado.Cargo == null ? "" : " · " + empleadoAutenticado.Cargo.NombreCargo;
-            labelUsuario = new Label { Text = nombre + cargo, AutoSize = false, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleRight, Size = new Size(340, 32), Anchor = AnchorStyles.Top | AnchorStyles.Right, ForeColor = Color.FromArgb(23, 24, 29), Font = new Font("Segoe UI", 9F, FontStyle.Bold), Location = new Point(pnBarraSuperior.ClientSize.Width - 520, 10) };
+            labelUsuario = new Label { Text = TextoUsuario(), AutoSize = false, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleRight, Size = new Size(340, 32), Anchor = AnchorStyles.Top | AnchorStyles.Right, ForeColor = Color.FromArgb(23, 24, 29), Font = new Font("Segoe UI", 9F, FontStyle.Bold), Location = new Point(pnBarraSuperior.ClientSize.Width - 520, 10) };
             pnBarraSuperior.Controls.Add(labelUsuario);
             labelUsuario.BringToFront();
+            var cambiarClave = new Button
+            {
+                Text = "Cambiar mi contraseña", AutoSize = false, Size = new Size(156, 32),
+                Location = new Point(labelUsuario.Left - 164, labelUsuario.Top),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right, FlatStyle = FlatStyle.Flat
+            };
+            cambiarClave.Click += (s, e) => CambiarMiClave();
+            pnBarraSuperior.Controls.Add(cambiarClave);
+            cambiarClave.BringToFront();
         }
 
+        private static string TextoUsuario()
+        {
+            Empleado empleado = SesionActual.Empleado;
+            if (empleado == null) return "Sesión no disponible";
+            string perfil = SesionActual.EsAdministrador ? "Administrador" : empleado.Cargo?.NombreCargo + " · Personal del taller";
+            return empleado.NombreCompleto + " · " + perfil;
+        }
+
+        private void CambiarMiClave()
+        {
+            try
+            {
+                SesionActual.VerificarEmpleado();
+                using (var dialogo = new FrmEmpleados.DialogoNuevaClave(true))
+                {
+                    if (dialogo.ShowDialog(this) != DialogResult.OK) return;
+                    var servicio = new EmpleadoService(new EmpleadoRepository(), new CargoRepository());
+                    string mensaje = servicio.CambiarMiClave(dialogo.ClaveActual, dialogo.Clave);
+                    MessageBox.Show(this, mensaje, "Cambiar mi contraseña", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+            }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, "Cambiar mi contraseña", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        }
         private void btnProveedoresMenu_Click(object sender, EventArgs e)
         {
             PintarBotonActivo(btnProveedoresMenu);
-            AbrirFormularioHijo(new FrmProveedores());
+            AbrirModulo(() => new FrmProveedores(), administrativo: true);
         }
 
         private void btnMantenimientoMenu_Click(object sender, EventArgs e)
         {
             PintarBotonActivo(btnMantenimientoMenu);
-            AbrirFormularioHijo(new FrmMantenimiento());
+            AbrirModulo(() => new FrmMantenimiento());
         }
 
         private void btnCerrarSesionMenu_Click(object sender, EventArgs e)
@@ -551,20 +605,18 @@ namespace PRESENTACION
         {
             PintarBotonActivo(btnArticulosMenu);
 
-            AbrirFormularioHijo(new FrmArticulos());
+            AbrirModulo(() => new FrmArticulos());
         }
 
         private void btnFacturacionMenu_Click(object sender, EventArgs e)
         {
-            PintarBotonActivo(btnFacturacionMenu);
-
-            AbrirFormularioHijo(new FrmFacturacion());
+            btnServicio_Click(sender, e);
         }
 
         private void btnEmpleadosMenu_Click(object sender, EventArgs e)
         {
             PintarBotonActivo(btnEmpleadosMenu);
-            AbrirFormularioHijo(new FrmEmpleados());
+            AbrirModulo(() => new FrmEmpleados(), administrativo: true);
         }
 
         private void Form1_Load(object sender, EventArgs e)

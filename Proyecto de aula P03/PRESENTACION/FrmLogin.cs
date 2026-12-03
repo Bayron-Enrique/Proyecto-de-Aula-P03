@@ -65,20 +65,15 @@ namespace PRESENTACION
 
         // ═════════════ Lista de cédulas ═════════════
         //
-        // Cómo funciona, en pocas palabras:
-        //   1. Al abrir el login se piden las cédulas a la capa LOGICA (una sola vez).
-        //   2. Cuando el usuario entra al campo, o escribe, se llama a ActualizarSugerencias().
-        //   3. ActualizarSugerencias() filtra las cédulas y le pide a la lista que las dibuje.
-
         private void ConfigurarAutocompletadoCedulas()
         {
             try
             {
-                cedulasRegistradas = empleadoService.ObtenerCedulasRegistradas();
+                cedulasRegistradas = empleadoService.ObtenerCedulasParaInicioSesion();
             }
             catch
             {
-                // El formulario puede abrir aunque Oracle no esté disponible.
+                // Mantiene disponible el ingreso manual si falla la consulta.
                 cedulasRegistradas = new List<string>();
             }
 

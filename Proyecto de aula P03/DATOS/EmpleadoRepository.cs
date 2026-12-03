@@ -46,12 +46,7 @@ namespace DATOS
                 comando.CommandType = CommandType.StoredProcedure;
                 AgregarParams(comando, empleado);
                 conexion.Open();
-                using (OracleTransaction transaccion = conexion.BeginTransaction())
-                {
-                    comando.Transaction = transaccion;
-                    try { comando.ExecuteNonQuery(); transaccion.Commit(); }
-                    catch { transaccion.Rollback(); throw; }
-                }
+                EjecutarConProteccionAdministradores(comando);
             }
         }
 
@@ -66,6 +61,51 @@ namespace DATOS
                 conexion.Open();
                 using (OracleDataReader reader = comando.ExecuteReader())
                     while (reader.Read()) empleados.Add(Mapear(reader));
+            }
+            return empleados;
+        }
+
+        public List<string> ConsultarCedulasParaInicioSesion()
+        {
+            const string sql = @"SELECT E.CEDULA FROM TALLER.EMPLEADO E
+                JOIN TALLER.PERSONA P ON P.CEDULA = E.CEDULA
+                ORDER BY P.PRIMER_APELLIDO, P.PRIMER_NOMBRE";
+            var cedulas = new List<string>();
+            using (OracleConnection conexion = ObtenerConexion())
+            using (OracleCommand comando = new OracleCommand(sql, conexion))
+            {
+                conexion.Open();
+                using (OracleDataReader lector = comando.ExecuteReader())
+                    while (lector.Read()) cedulas.Add(lector.GetString(0).Trim());
+            }
+            return cedulas;
+        }
+
+        public List<Empleado> ConsultarParaAsignacion()
+        {
+            const string sql = @"SELECT E.CEDULA, P.PRIMER_NOMBRE, P.SEGUNDO_NOMBRE, P.PRIMER_APELLIDO, P.SEGUNDO_APELLIDO,
+                C.CARGOID, C.NOMBRECARGO
+                FROM TALLER.EMPLEADO E
+                JOIN TALLER.PERSONA P ON P.CEDULA = E.CEDULA
+                JOIN TALLER.CARGO C ON C.CARGOID = E.CARGO_CARGOID
+                WHERE E.ACTIVO = 'S' AND TRIM(C.NOMBRECARGO) IS NOT NULL
+                ORDER BY P.PRIMER_NOMBRE, P.PRIMER_APELLIDO, E.CEDULA";
+            var empleados = new List<Empleado>();
+            using (OracleConnection conexion = ObtenerConexion())
+            using (OracleCommand comando = new OracleCommand(sql, conexion))
+            {
+                conexion.Open();
+                using (OracleDataReader lector = comando.ExecuteReader())
+                    while (lector.Read())
+                        empleados.Add(new Empleado
+                        {
+                            Cedula = lector.GetString(0).Trim(),
+                            PrimerNombre = Convert.ToString(lector.GetValue(1)),
+                            SegundoNombre = Convert.ToString(lector.GetValue(2)),
+                            PrimerApellido = Convert.ToString(lector.GetValue(3)),
+                            SegundoApellido = Convert.ToString(lector.GetValue(4)),
+                            Cargo = new Cargo { CargoId = lector.GetInt32(5), NombreCargo = lector.GetString(6) }
+                        });
             }
             return empleados;
         }
@@ -92,12 +132,7 @@ namespace DATOS
                 comando.CommandType = CommandType.StoredProcedure;
                 comando.Parameters.Add("p_cedula", OracleDbType.Char, 10).Value = empleado.Cedula;
                 conexion.Open();
-                using (OracleTransaction transaccion = conexion.BeginTransaction())
-                {
-                    comando.Transaction = transaccion;
-                    try { comando.ExecuteNonQuery(); transaccion.Commit(); }
-                    catch { transaccion.Rollback(); throw; }
-                }
+                EjecutarConProteccionAdministradores(comando);
             }
         }
 

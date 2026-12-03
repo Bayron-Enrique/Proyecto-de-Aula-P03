@@ -45,6 +45,7 @@ namespace PRESENTACION
             btnGuardar.Click += Guardar_Click;
             btnNuevo.Click += (s, e) => LimpiarFormulario();
             btnEliminar.Click += Eliminar_Click;
+            btnEliminar.Visible = SesionActual.EsAdministrador;
             btnEstado.Click += ActualizarEstado_Click;
             btnEnviar.Click += EnviarRecordatorio_Click;
             txtFiltroPlaca.TextChanged += (s, e) => AplicarFiltro();

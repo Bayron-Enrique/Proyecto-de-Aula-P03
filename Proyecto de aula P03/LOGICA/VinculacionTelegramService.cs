@@ -3,6 +3,7 @@ using ENTIDADES;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Security.Cryptography;
 
 namespace LOGICA
@@ -93,7 +94,9 @@ namespace LOGICA
                     codigo.Trim() != solicitud.Codigo)
                 {
                     solicitud.Intentos++;
-                    if (solicitud.Intentos >= IntentosPermitidos) solicitudes.Remove(solicitud);
+                    if (solicitud.Intentos < IntentosPermitidos)
+                        return "El código no coincide. Revisa tu correo e inténtalo otra vez o escribe /cancelar.";
+                    solicitudes.Remove(solicitud);
                     return MensajeCodigoIncorrecto();
                 }
 
@@ -104,12 +107,12 @@ namespace LOGICA
             {
                 clientes.VincularTelegram(solicitud.Cedula, chatId);
                 vinculado = true;
-                return "¡Listo! Tu cuenta quedó vinculada. Ya puedes consultar tus citas y vehículos.";
+                return "¡Listo! Tu cuenta quedó vinculada. Ya puedes consultar tus citas, vehículos y mantenimientos.";
             }
             catch (Exception error)
             {
                 Trace.TraceError("Error al vincular el chat de Telegram: " + error);
-                return "No pudimos completar la vinculación. Inténtalo más tarde o contacta al taller.";
+                return "No pudimos completar la vinculación. Usa /vincular para empezar de nuevo o contacta al taller.";
             }
         }
 
@@ -137,6 +140,85 @@ namespace LOGICA
         public Cliente BuscarClienteVinculado(long chatId)
         {
             return clientes.BuscarPorTelegramChatId(chatId);
+        }
+
+        public bool DesvincularCuenta(long chatId, string cedulaConfirmada)
+        {
+            if (string.IsNullOrWhiteSpace(cedulaConfirmada)) return false;
+            CancelarSolicitud(chatId);
+            return clientes.DesvincularTelegram(cedulaConfirmada, chatId);
+        }
+
+        public List<Vehiculo> ConsultarVehiculosVinculados(long chatId)
+        {
+            Cliente cliente = BuscarClienteVinculado(chatId);
+            if (cliente == null) return new List<Vehiculo>();
+            return new VehiculoService(new VehiculoRepository(), clientes).ConsultarParaClienteVinculado(cliente.Cedula);
+        }
+
+        public List<Agenda> ConsultarCitasVinculadas(long chatId)
+        {
+            Cliente cliente = BuscarClienteVinculado(chatId);
+            if (cliente == null) return new List<Agenda>();
+            return new AgendaService(new AgendaRepository(), clientes, new VehiculoRepository(), new EmpleadoRepository(),
+                new ArticuloRepository()).ConsultarParaClienteVinculado(cliente.Cedula);
+        }
+
+        // null distingue una placa no autorizada de un vehículo propio sin recordatorios.
+        public List<NotificacionMantenimiento> ConsultarMantenimientosVinculados(long chatId, string placa)
+        {
+            placa = placa?.Trim().ToUpperInvariant();
+            if (placa?.Length != 6) return null;
+
+            Cliente cliente = BuscarClienteVinculado(chatId);
+            if (cliente == null) return null;
+
+            Vehiculo vehiculo = new VehiculoRepository().BuscarPlaca(placa);
+            if (!CoincideVehiculo(vehiculo, placa, cliente.Cedula)) return null;
+
+            return new NotificacionMantenimientoRepository().Consultar()
+                .Where(n => CoincideVehiculo(n.Vehiculo, placa, cliente.Cedula))
+                .OrderBy(n => n.Fecha)
+                .ThenBy(n => n.NotificacionID)
+                .ToList();
+        }
+
+        private static bool CoincideVehiculo(Vehiculo vehiculo, string placa, string cedula)
+        {
+            return !string.IsNullOrWhiteSpace(cedula) &&
+                string.Equals(vehiculo?.Placa?.Trim(), placa, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(vehiculo?.Cliente?.Cedula?.Trim(), cedula.Trim(), StringComparison.Ordinal);
+        }
+
+        public static CitasClasificadas ClasificarCitas(IEnumerable<Agenda> citas, DateTime ahora)
+        {
+            var resultado = new CitasClasificadas();
+            foreach (Agenda cita in citas.OrderBy(c => c.Fecha).ThenBy(c => c.AgendaID))
+            {
+                switch (cita.Estado?.Trim().ToUpperInvariant())
+                {
+                    case "EN PROCESO":
+                        resultado.EnProceso.Add(cita);
+                        break;
+                    case "PENDIENTE":
+                        (cita.Fecha >= ahora ? resultado.Proximas : resultado.PendientesPasadas).Add(cita);
+                        break;
+                    case "COMPLETADA":
+                    case "CANCELADA":
+                        resultado.Historial.Add(cita);
+                        break;
+                }
+            }
+            resultado.Historial.Reverse();
+            return resultado;
+        }
+
+        public sealed class CitasClasificadas
+        {
+            public List<Agenda> EnProceso { get; } = new List<Agenda>();
+            public List<Agenda> Proximas { get; } = new List<Agenda>();
+            public List<Agenda> PendientesPasadas { get; } = new List<Agenda>();
+            public List<Agenda> Historial { get; } = new List<Agenda>();
         }
 
         private static string CrearCodigo()

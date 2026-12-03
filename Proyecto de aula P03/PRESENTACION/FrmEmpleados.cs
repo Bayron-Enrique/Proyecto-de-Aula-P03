@@ -34,14 +34,24 @@ namespace PRESENTACION
 
         private void ConfigurarInteraccion()
         {
-            Empleado usuario = SesionActual.Empleado;
-            btnClaveEmpleado.Visible = usuario?.Activo == true &&
-                string.Equals(usuario.Cargo?.NombreCargo?.Trim(), "Administrador", StringComparison.OrdinalIgnoreCase);
+            btnClaveEmpleado.Visible = SesionActual.EsAdministrador;
 
             btnGuardarEmpleado.Click += GuardarEmpleado_Click;
             btnNuevoEmpleado.Click += (s, e) => LimpiarEmpleado();
             btnEliminarEmpleado.Click += EliminarEmpleado_Click;
             btnClaveEmpleado.Click += RestablecerClaveEmpleado_Click;
+            btnLiquidarEmpleado.Visible = LiquidacionEmpleadoService.PuedeAcceder;
+            btnLiquidarEmpleado.Click += (s, e) =>
+            {
+                if (!LiquidacionEmpleadoService.PuedeAcceder) return;
+                Empleado empleado = gridEmpleados.SelectedRows.Count > 0 ? gridEmpleados.SelectedRows[0].Tag as Empleado : null;
+                using (var formulario = new FrmLiquidacionEmpleado(empleado))
+                {
+                    formulario.ShowDialog(this);
+                    if (formulario.CedulaParaRevisar != null)
+                        AbrirFichaEmpleado(formulario.CedulaParaRevisar);
+                }
+            };
             btnCrearCargo.Click += CrearCargo_Click;
             btnEliminarCargo.Click += EliminarCargo_Click;
             txtBuscar.TextChanged += (s, e) => MostrarEmpleados();
@@ -50,7 +60,35 @@ namespace PRESENTACION
             EstiloUI.ConectarTabla(gridCargos);
         }
 
-        private void CargarTodo()
+        private void AbrirFichaEmpleado(string cedula)
+        {
+            LimpiarEmpleado();
+            if (!CargarTodo("La liquidación se guardó. No se pudo recargar la lista de empleados y cargos."))
+            {
+                gridEmpleados.ClearSelection();
+                gridEmpleados.CurrentCell = null;
+                return;
+            }
+
+            txtBuscar.Text = cedula;
+            var fila = gridEmpleados.Rows.Cast<DataGridViewRow>().FirstOrDefault(r =>
+                string.Equals((r.Tag as Empleado)?.Cedula?.Trim(), cedula, StringComparison.Ordinal));
+            if (fila == null)
+            {
+                gridEmpleados.ClearSelection();
+                gridEmpleados.CurrentCell = null;
+                MessageBox.Show(this, $"La liquidación se guardó. El empleado con cédula {cedula} no aparece en la lista actual.",
+                    "Liquidación guardada", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            gridEmpleados.ClearSelection();
+            gridEmpleados.CurrentCell = fila.Cells[0];
+            fila.Selected = true;
+            GridEmpleados_SelectionChanged(gridEmpleados, EventArgs.Empty);
+            chkActivo.Focus();
+        }
+
+        private bool CargarTodo(string mensajeError = "No se pudieron cargar empleados y cargos.")
         {
             try
             {
@@ -58,10 +96,12 @@ namespace PRESENTACION
                 MostrarCargos();
                 empleados = empleadoService.Consultar();
                 MostrarEmpleados();
+                return true;
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "No se pudieron cargar empleados y cargos. " + ex.Message, "Error de consulta", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(this, mensajeError + " " + ex.Message, "Error de consulta", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return false;
             }
         }
 
@@ -209,22 +249,31 @@ namespace PRESENTACION
             return string.IsNullOrWhiteSpace(control.Text) ? null : control.Text.Trim();
         }
 
-        private sealed class DialogoNuevaClave : Form
+        internal sealed class DialogoNuevaClave : Form
         {
             private readonly TextBox clave = new TextBox { UseSystemPasswordChar = true, Dock = DockStyle.Fill };
             private readonly TextBox confirmar = new TextBox { UseSystemPasswordChar = true, Dock = DockStyle.Fill };
+            private readonly TextBox claveActual = new TextBox { UseSystemPasswordChar = true, Dock = DockStyle.Fill };
             public string Clave { get { return clave.Text; } }
+            public string ClaveActual => claveActual.Text;
 
-            public DialogoNuevaClave()
+            public DialogoNuevaClave(bool cambioPropio = false)
             {
-                Text = "Restablecer contraseña"; StartPosition = FormStartPosition.CenterParent;
+                Text = cambioPropio ? "Cambiar mi contraseña" : "Restablecer contraseña"; StartPosition = FormStartPosition.CenterParent;
                 FormBorderStyle = FormBorderStyle.FixedDialog; MinimizeBox = false; MaximizeBox = false;
-                ClientSize = new Size(370, 190);
-                var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(14), ColumnCount = 1, RowCount = 5 };
-                layout.Controls.Add(new Label { Text = "Nueva contraseña (8 a 100 caracteres):", AutoSize = true }, 0, 0);
-                layout.Controls.Add(clave, 0, 1);
-                layout.Controls.Add(new Label { Text = "Confirmar contraseña:", AutoSize = true }, 0, 2);
-                layout.Controls.Add(confirmar, 0, 3);
+                int inicio = cambioPropio ? 2 : 0;
+                ClientSize = new Size(370, cambioPropio ? 240 : 190);
+                var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(14), ColumnCount = 1, RowCount = 5 + inicio };
+                if (cambioPropio)
+                {
+                    layout.Controls.Add(new Label { Text = "Contraseña actual", AutoSize = true }, 0, 0);
+                    layout.Controls.Add(claveActual, 0, 1);
+                }
+                else claveActual.Dispose();
+                layout.Controls.Add(new Label { Text = "Nueva contraseña (8 a 100 caracteres):", AutoSize = true }, 0, inicio);
+                layout.Controls.Add(clave, 0, inicio + 1);
+                layout.Controls.Add(new Label { Text = "Confirmar contraseña:", AutoSize = true }, 0, inicio + 2);
+                layout.Controls.Add(confirmar, 0, inicio + 3);
                 var botones = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
                 var aceptar = new Button { Text = "Guardar", Width = 90 };
                 var cancelar = new Button { Text = "Cancelar", DialogResult = DialogResult.Cancel, Width = 90 };
@@ -237,7 +286,7 @@ namespace PRESENTACION
                     }
                     DialogResult = DialogResult.OK;
                 };
-                botones.Controls.Add(aceptar); botones.Controls.Add(cancelar); layout.Controls.Add(botones, 0, 4);
+                botones.Controls.Add(aceptar); botones.Controls.Add(cancelar); layout.Controls.Add(botones, 0, inicio + 4);
                 Controls.Add(layout); AcceptButton = aceptar; CancelButton = cancelar;
             }
         }

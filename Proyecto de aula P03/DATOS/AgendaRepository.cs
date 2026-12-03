@@ -35,19 +35,38 @@ namespace DATOS
         public void Guardar(Agenda agenda)
         {
             using (OracleConnection conexion = ObtenerConexion())
-            using (OracleCommand comando = new OracleCommand("TALLER.PKG_AGENDA.PRC_GUARDAR", conexion))
             {
-                comando.CommandType = CommandType.StoredProcedure;
-                AgregarParams(comando, agenda);
-                OracleParameter parametroId = comando.Parameters.Add("p_id", OracleDbType.Int32);
-                parametroId.Direction = ParameterDirection.InputOutput; parametroId.Value = 0;
                 conexion.Open();
                 using (OracleTransaction transaccion = conexion.BeginTransaction())
                 {
-                    comando.Transaction = transaccion;
-                    try { comando.ExecuteNonQuery(); agenda.AgendaID = Convert.ToInt32(parametroId.Value.ToString()); transaccion.Commit(); }
-                    catch { transaccion.Rollback(); throw; }
+                    BloquearAgenda(conexion, transaccion);
+                    GuardarEnTransaccion(agenda, conexion, transaccion);
+                    transaccion.Commit();
                 }
+            }
+        }
+
+        internal static void BloquearAgenda(OracleConnection conexion, OracleTransaction transaccion)
+        {
+            using (var cmd = new OracleCommand("LOCK TABLE TALLER.AGENDA IN SHARE ROW EXCLUSIVE MODE", conexion))
+            {
+                cmd.Transaction = transaccion;
+                cmd.ExecuteNonQuery();
+            }
+        }
+
+        internal static void GuardarEnTransaccion(Agenda agenda, OracleConnection conexion, OracleTransaction transaccion)
+        {
+            using (var comando = new OracleCommand("TALLER.PKG_AGENDA.PRC_GUARDAR", conexion))
+            {
+                comando.Transaction = transaccion;
+                comando.CommandType = CommandType.StoredProcedure;
+                AgregarParams(comando, agenda);
+                OracleParameter id = comando.Parameters.Add("p_id", OracleDbType.Int32);
+                id.Direction = ParameterDirection.InputOutput;
+                id.Value = 0;
+                comando.ExecuteNonQuery();
+                agenda.AgendaID = Convert.ToInt32(id.Value.ToString());
             }
         }
         public void Modificar(Agenda agenda)
@@ -62,7 +81,7 @@ namespace DATOS
                 using (OracleTransaction transaccion = conexion.BeginTransaction())
                 {
                     comando.Transaction = transaccion;
-                    try { comando.ExecuteNonQuery(); transaccion.Commit(); }
+                    try { BloquearAgenda(conexion, transaccion); comando.ExecuteNonQuery(); transaccion.Commit(); }
                     catch { transaccion.Rollback(); throw; }
                 }
             }
@@ -79,7 +98,7 @@ namespace DATOS
                 using (OracleTransaction transaccion = conexion.BeginTransaction())
                 {
                     comando.Transaction = transaccion;
-                    try { comando.ExecuteNonQuery(); transaccion.Commit(); }
+                    try { BloquearAgenda(conexion, transaccion); comando.ExecuteNonQuery(); transaccion.Commit(); }
                     catch { transaccion.Rollback(); throw; }
                 }
             }

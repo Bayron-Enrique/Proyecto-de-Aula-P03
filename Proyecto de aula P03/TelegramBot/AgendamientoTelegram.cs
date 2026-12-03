@@ -21,12 +21,12 @@ namespace TelegramBot
         private static readonly TimeZoneInfo ZonaColombia = TimeZoneInfo.FindSystemTimeZoneById("SA Pacific Standard Time");
 
         private readonly Func<long, Cliente> buscarCliente;
-        private readonly Func<string, List<Vehiculo>> consultarVehiculos;
+        private readonly Func<long, List<Vehiculo>> consultarVehiculos;
         private readonly Func<List<Servicio>> consultarServicios;
         private readonly RegistrarCita registrar;
         private readonly Dictionary<long, Reserva> reservas = new Dictionary<long, Reserva>();
 
-        internal AgendamientoTelegram(Func<long, Cliente> buscarCliente, Func<string, List<Vehiculo>> consultarVehiculos,
+        internal AgendamientoTelegram(Func<long, Cliente> buscarCliente, Func<long, List<Vehiculo>> consultarVehiculos,
             Func<List<Servicio>> consultarServicios, RegistrarCita registrar)
         {
             this.buscarCliente = buscarCliente;
@@ -48,7 +48,7 @@ namespace TelegramBot
         internal async Task Iniciar(ITelegramBotClient bot, long chatId, Cliente cliente, CancellationToken token)
         {
             Cancelar(chatId);
-            List<Vehiculo> vehiculos = consultarVehiculos(cliente.Cedula);
+            List<Vehiculo> vehiculos = consultarVehiculos(chatId);
             if (vehiculos.Count == 0)
             {
                 await bot.SendMessage(chatId, "Necesitas un vehículo registrado a tu nombre para agendar una cita.",

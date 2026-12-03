@@ -31,6 +31,7 @@ namespace LOGICA
         {
             try
             {
+                SesionActual.ExigirAdministrador();
                 // Cedula
                 if (string.IsNullOrWhiteSpace(cedula))
                 {
@@ -87,6 +88,7 @@ namespace LOGICA
 
         public Empleado BuscarCedula(string cedula)
         {
+            SesionActual.ExigirAdministrador();
             return repositorio.BuscarCedula(cedula);
         }
 
@@ -103,6 +105,7 @@ namespace LOGICA
         {
             try
             {
+                SesionActual.ExigirAdministrador();
                 Empleado empleado = BuscarCedula(cedula);
                 if (empleado == null)
                 {
@@ -313,23 +316,38 @@ namespace LOGICA
 
         public List<Empleado> Consultar()
         {
+            SesionActual.ExigirAdministrador();
             return repositorio.Consultar();
+        }
+
+        public List<Empleado> ConsultarParaAsignacion()
+        {
+            SesionActual.VerificarEmpleado();
+            return repositorio.ConsultarParaAsignacion();
         }
 
         public List<string> ObtenerCedulasRegistradas()
         {
+            SesionActual.ExigirAdministrador();
             return repositorio.Consultar()
                 .Select(empleado => empleado.Cedula.Trim())
                 .ToList();
         }
 
+        public List<string> ObtenerCedulasParaInicioSesion()
+        {
+            return repositorio.ConsultarCedulasParaInicioSesion();
+        }
+
         public int TotalEmpleados()
         {
+            SesionActual.ExigirAdministrador();
             return repositorio.Contar();
         }
 
         public bool TieneClaveConfigurada(string cedula)
         {
+            SesionActual.ExigirAdministrador();
             return !string.IsNullOrWhiteSpace(repositorio.ObtenerClaveHash(cedula));
         }
 
@@ -338,7 +356,7 @@ namespace LOGICA
             SesionActual.Cerrar();
             if (string.IsNullOrWhiteSpace(cedula) || string.IsNullOrEmpty(clave)) return null;
             Empleado empleado = repositorio.BuscarCedula(cedula.Trim());
-            if (empleado == null || !empleado.Activo) return null;
+            if (!SesionActual.EmpleadoValido(empleado)) return null;
             string hash = repositorio.ObtenerClaveHash(empleado.Cedula);
             if (string.IsNullOrEmpty(hash) || !PasswordHasher.Verificar(clave, hash)) return null;
             SesionActual.Iniciar(empleado);
@@ -349,6 +367,7 @@ namespace LOGICA
         {
             try
             {
+                SesionActual.ExigirAdministrador();
                 if (string.IsNullOrWhiteSpace(cedula) || claveTemporal != cedula)
                     return "La clave temporal inicial debe ser la cédula del empleado.";
                 if (string.IsNullOrEmpty(nuevaClave) || nuevaClave.Length < 8 || nuevaClave.Length > 100 || nuevaClave.Any(char.IsControl))
@@ -376,28 +395,41 @@ namespace LOGICA
         {
             try
             {
-                Empleado sesion = SesionActual.Empleado;
-                if (sesion == null) return "Debes iniciar sesión para cambiar una contraseña.";
-                Empleado actor = SesionActual.EsRespaldo ? sesion : repositorio.BuscarCedula(sesion.Cedula);
-                bool administrador = actor != null && actor.Activo && actor.Cargo != null &&
-                    string.Equals((actor.Cargo.NombreCargo ?? "").Trim(), "Administrador", StringComparison.OrdinalIgnoreCase);
-                bool propia = actor != null && actor.Activo && !string.IsNullOrWhiteSpace(actor.Cedula) &&
-                    string.Equals(actor.Cedula.Trim(), (cedula ?? "").Trim(), StringComparison.Ordinal);
-                if (!administrador && !propia) return "Solo un administrador o el propio empleado puede cambiar esta contraseña.";
+                SesionActual.ExigirAdministrador();
                 if (string.IsNullOrWhiteSpace(cedula) || repositorio.BuscarCedula(cedula.Trim()) == null)
                     return "No se encontró el empleado para cambiar su clave.";
-                if (string.IsNullOrWhiteSpace(nuevaClave) || nuevaClave.Length < 8 || nuevaClave.Length > 100 || nuevaClave.Any(char.IsControl))
-                    return "La clave debe tener entre 8 y 100 caracteres válidos.";
-                repositorio.CambiarClaveHash(cedula.Trim(), PasswordHasher.Crear(nuevaClave));
+                GuardarNuevaClave(cedula.Trim(), nuevaClave);
                 return "La clave del empleado se restableció correctamente.";
             }
             catch (Exception ex) { return "No se pudo restablecer la clave: " + ex.Message; }
+        }
+
+        public string CambiarMiClave(string claveActual, string nuevaClave)
+        {
+            try
+            {
+                Empleado actor = SesionActual.VerificarEmpleado();
+                string hash = repositorio.ObtenerClaveHash(actor.Cedula);
+                if (string.IsNullOrEmpty(claveActual) || string.IsNullOrEmpty(hash) || !PasswordHasher.Verificar(claveActual, hash))
+                    return "La contraseña actual es incorrecta.";
+                GuardarNuevaClave(actor.Cedula, nuevaClave);
+                return "Tu contraseña se cambió correctamente.";
+            }
+            catch (Exception ex) { return "No se pudo cambiar la contraseña: " + ex.Message; }
+        }
+
+        private void GuardarNuevaClave(string cedula, string nuevaClave)
+        {
+            if (string.IsNullOrWhiteSpace(nuevaClave) || nuevaClave.Length < 8 || nuevaClave.Length > 100 || nuevaClave.Any(char.IsControl))
+                throw new ArgumentException("La clave debe tener entre 8 y 100 caracteres válidos.");
+            repositorio.CambiarClaveHash(cedula, PasswordHasher.Crear(nuevaClave));
         }
 
         public string Eliminar(string cedula)
         {
             try
             {
+                SesionActual.ExigirAdministrador();
                 Empleado empleado = BuscarCedula(cedula);
 
                 if (empleado == null)

@@ -177,7 +177,7 @@ namespace PRESENTACION
             tarjetaFinanciera = CrearTarjeta("Resumen financiero", graficoFinanciero, "Sin movimientos financieros", out vacioFinanciero);
             tarjetaEstados = CrearTarjeta("Estado de citas", graficoCitas, "Sin citas registradas", out vacioEstados);
             tarjetaCitas = CrearTarjeta("Próximas citas pendientes", gridCitas, "No hay próximas citas activas.", out vacioCitas);
-            tarjetaAlertas = CrearTarjeta("Alertas operativas\n(Stock, SOAT, Mantenimiento y Cartera)", gridAlertas,
+            tarjetaAlertas = CrearTarjeta("Alertas del taller", gridAlertas,
                 "No hay alertas operativas.", out vacioAlertas, 44);
         }
 

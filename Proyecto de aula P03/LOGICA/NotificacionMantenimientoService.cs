@@ -40,6 +40,7 @@ namespace LOGICA
         {
             try
             {
+                SesionActual.VerificarEmpleado();
                 NotificacionMantenimiento actual = id > 0 ? repositorio.BuscarId(id) : null;
                 if (id > 0 && actual == null) return "No se encontró la notificación seleccionada.";
                 if (fecha.Year < 2000 || fecha > DateTime.Now.AddYears(5)) return "La fecha programada debe ser válida y no superar cinco años.";
@@ -80,6 +81,7 @@ namespace LOGICA
         {
             try
             {
+                SesionActual.VerificarEmpleado();
                 NotificacionMantenimiento notificacion = repositorio.BuscarId(notificacionId);
                 if (notificacion == null) return "No se encontró la notificación.";
                 string normalizado = NormalizarEstado(estado);
@@ -95,6 +97,7 @@ namespace LOGICA
         {
             try
             {
+                SesionActual.VerificarEmpleado();
                 NotificacionMantenimiento notificacion = repositorio.BuscarId(notificacionId);
                 if (notificacion == null) return "No se encontró la notificación.";
                 if (string.Equals(notificacion.Estado, "ENVIADA", StringComparison.OrdinalIgnoreCase))
@@ -117,11 +120,13 @@ namespace LOGICA
 
         public NotificacionMantenimiento BuscarId(int notificacionId)
         {
+            SesionActual.VerificarEmpleado();
             return repositorio.BuscarId(notificacionId);
         }
 
         public List<NotificacionMantenimiento> Consultar()
         {
+            SesionActual.VerificarEmpleado();
             return repositorio.Consultar();
         }
 
@@ -129,6 +134,7 @@ namespace LOGICA
         {
             try
             {
+                SesionActual.ExigirAdministrador();
                 NotificacionMantenimiento notificacion = BuscarId(notificacionId);
 
                 if (notificacion == null)

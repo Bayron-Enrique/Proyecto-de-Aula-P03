@@ -138,6 +138,7 @@ namespace PRESENTACION
             btnGuardarVehiculo.Click += GuardarVehiculo_Click;
             btnNuevo.Click += (s, e) => LimpiarVehiculo();
             btnEliminar.Click += EliminarVehiculo_Click;
+            btnEliminar.Visible = SesionActual.EsAdministrador;
             acciones.Controls.AddRange(new Control[] { btnGuardarVehiculo, btnNuevo, btnEliminar });
             tabVehiculos.Controls.Add(acciones);
 
@@ -203,6 +204,7 @@ namespace PRESENTACION
             btnGuardarSoat.Click += GuardarSoat_Click;
             btnNuevo.Click += (s, e) => LimpiarSoat();
             btnEliminar.Click += EliminarSoat_Click;
+            btnEliminar.Visible = SesionActual.EsAdministrador;
             acciones.Controls.AddRange(new Control[] { btnGuardarSoat, btnNuevo, btnEliminar });
             tabSoat.Controls.Add(acciones);
 
@@ -554,6 +556,7 @@ namespace PRESENTACION
             cmbColor.Text = vehiculo.Color;
             cmbLinea.Text = vehiculo.Linea;
             if (vehiculo.Cliente != null) cmbPropietario.SelectedValue = vehiculo.Cliente.Cedula;
+            cmbPropietario.Enabled = SesionActual.EsAdministrador;
             if (vehiculos.Any(v => v.Placa == vehiculo.Placa)) cmbPlacaSoat.SelectedValue = vehiculo.Placa;
             btnGuardarVehiculo.Text = "Actualizar";
         }
@@ -565,6 +568,7 @@ namespace PRESENTACION
             txtPlaca.Clear(); cmbMarca.Text = string.Empty; txtModelo.Clear(); cmbColor.Text = string.Empty; cmbLinea.Text = string.Empty;
             cmbTipoVehiculo.SelectedIndex = -1;
             cmbPropietario.SelectedIndex = clientes.Count > 0 ? 0 : -1;
+            cmbPropietario.Enabled = true;
             btnGuardarVehiculo.Text = "Guardar";
             foreach (Control control in new Control[] { txtPlaca, txtModelo, cmbTipoVehiculo, cmbPropietario }) errores.SetError(control, string.Empty);
             gridVehiculos.ClearSelection();

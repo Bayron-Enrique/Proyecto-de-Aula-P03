@@ -10,7 +10,7 @@ namespace LOGICA
 {
     public class ClienteService
     {
-        public int TotalClientes() { return repositorio.Contar(); }
+        public int TotalClientes() { SesionActual.VerificarEmpleado(); return repositorio.Contar(); }
         private ClienteRepository repositorio;
         private Email email;
 
@@ -46,6 +46,7 @@ namespace LOGICA
         {
             try
             {
+                SesionActual.VerificarEmpleado();
                 // Cedula
                 if (string.IsNullOrWhiteSpace(cedula))
                 {
@@ -89,7 +90,7 @@ namespace LOGICA
                     }
                 }
 
-                return $"se registro el cliente con cedula {cedula} desde la logica ...";
+                return $"se registro el cliente con cedula {cedula}";
             }
             catch (Exception ex)
             {
@@ -99,6 +100,7 @@ namespace LOGICA
 
         public Cliente BuscarCedula(string cedula)
         {
+            SesionActual.VerificarEmpleado();
             return repositorio.BuscarCedula(cedula);
         }
 
@@ -115,6 +117,7 @@ namespace LOGICA
         {
             try
             {
+                SesionActual.VerificarEmpleado();
                 Cliente cliente = BuscarCedula(cedula);
                 if (cliente == null)
                 {
@@ -313,6 +316,7 @@ namespace LOGICA
 
         public List<Cliente> Consultar()
         {
+            SesionActual.VerificarEmpleado();
             return repositorio.Consultar();
         }
 
@@ -320,6 +324,7 @@ namespace LOGICA
         {
             try
             {
+                SesionActual.ExigirAdministrador();
                 Cliente cliente = BuscarCedula(cedula);
 
                 if (cliente == null)

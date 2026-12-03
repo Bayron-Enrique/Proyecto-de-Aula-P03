@@ -6,6 +6,7 @@ using System.Linq;
 using System.Windows.Forms;
 using System.Windows.Forms.DataVisualization.Charting;
 using ENTIDADES;
+using LOGICA;
 
 namespace PRESENTACION
 {
@@ -15,6 +16,7 @@ namespace PRESENTACION
 
         private static readonly CultureInfo Cultura = CultureInfo.GetCultureInfo("es-CO");
         private bool? distribucionCompacta;
+        private bool mostrarFinanzas;
 
         internal event Action SolicitarActualizacion;
         internal event Action<Seccion> AbrirSeccion;
@@ -24,6 +26,8 @@ namespace PRESENTACION
         public FrmPanel()
         {
             InitializeComponent();
+            mostrarFinanzas = SesionActual.EsAdministrador;
+            btnNuevaVenta.Text = mostrarFinanzas ? "+ Nueva venta" : "+ Nueva cotización";
             ConfigurarGraficos();
             ConfigurarAcciones();
             zonaDesplazable.SizeChanged += (s, e) => AdaptarDistribucion();
@@ -79,7 +83,7 @@ namespace PRESENTACION
             try
             {
                 contenido.RowStyles[0].Height = compacta ? 102 : 68;
-                contenido.RowStyles[1].Height = compacta ? 204 : 106;
+                contenido.RowStyles[1].Height = compacta && mostrarFinanzas ? 204 : 106;
                 zonaDesplazable.AutoScrollMinSize = new Size(0, compacta ? 1150 : 615);
                 contenido.MinimumSize = new Size(0, compacta ? 1132 : 597);
 
@@ -106,23 +110,31 @@ namespace PRESENTACION
                     encabezado.Controls.Add(acciones, 1, 0);
                 }
 
-                int columnas = compacta ? 6 : tarjetas.Length;
-                PrepararTabla(metricas, columnas, compacta ? 2 : 1);
+                int cantidadTarjetas = mostrarFinanzas ? tarjetas.Length : tarjetas.Length - 1;
+                bool dosFilas = compacta && mostrarFinanzas;
+                int columnas = dosFilas ? 6 : cantidadTarjetas;
+                PrepararTabla(metricas, columnas, dosFilas ? 2 : 1);
                 for (int i = 0; i < columnas; i++) metricas.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F / columnas));
-                metricas.RowStyles.Add(new RowStyle(SizeType.Percent, compacta ? 50 : 100));
-                if (compacta) metricas.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-                for (int i = 0; i < tarjetas.Length; i++)
+                metricas.RowStyles.Add(new RowStyle(SizeType.Percent, dosFilas ? 50 : 100));
+                if (dosFilas) metricas.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+                for (int i = 0; i < cantidadTarjetas; i++)
                 {
-                    bool segundaFila = compacta && i >= 3;
-                    int columna = !compacta ? i : segundaFila ? (i - 3) * 3 : i * 2;
-                    int ancho = compacta ? (segundaFila ? 3 : 2) : 1;
+                    bool segundaFila = dosFilas && i >= 3;
+                    int columna = !dosFilas ? i : segundaFila ? (i - 3) * 3 : i * 2;
+                    int ancho = dosFilas ? (segundaFila ? 3 : 2) : 1;
                     var tarjeta = tarjetas[i];
                     tarjeta.Margin = new Padding(0, 0, columna + ancho < columnas ? 8 : 0, compacta && !segundaFila ? 8 : 0);
                     metricas.SetColumnSpan(tarjeta, ancho);
                     metricas.Controls.Add(tarjeta, columna, segundaFila ? 1 : 0);
                 }
 
-                DistribuirPar(graficos, tarjetaFinanciera, tarjetaEstados, compacta, 50);
+                if (mostrarFinanzas) DistribuirPar(graficos, tarjetaFinanciera, tarjetaEstados, compacta, 50);
+                else
+                {
+                    PrepararTabla(graficos, 1, 1);
+                    tarjetaEstados.Margin = Padding.Empty;
+                    graficos.Controls.Add(tarjetaEstados, 0, 0);
+                }
                 DistribuirPar(resumen, tarjetaCitas, tarjetaAlertas, compacta, 57);
             }
             finally
@@ -195,12 +207,13 @@ namespace PRESENTACION
 
         public void MostrarResumen(ResumenDashboard datos)
         {
+            MostrarPerfilFinanciero(datos.PuedeVerFinanzas);
             EstablecerMetricas(datos.Clientes, datos.Vehiculos, datos.Articulos, datos.CitasPendientes, datos.VentasActivas);
             submetricas[0].Text = $"{datos.ClientesTelegram:N0} con Telegram";
             submetricas[1].Text = $"{datos.Automoviles:N0} autos · {datos.Motocicletas:N0} motos";
             submetricas[2].Text = $"{datos.Repuestos:N0} repuestos · {datos.Servicios:N0} servicios";
             submetricas[3].Text = $"{datos.CitasEnProceso:N0} en proceso · {datos.CitasHoy:N0} hoy";
-            submetricas[4].Text = datos.FacturasPendientes.ToString("C0", Cultura) + " en facturas pendientes";
+            submetricas[4].Text = mostrarFinanzas ? datos.FacturasPendientes.ToString("C0", Cultura) + " en ventas pendientes" : "";
             foreach (var etiqueta in submetricas) ayudas.SetToolTip(etiqueta, etiqueta.Text);
             lblActualizado.Text = "Actualizado: " + datos.Actualizado.ToString("dd/MM/yyyy hh:mm tt", Cultura);
             ayudas.SetToolTip(lblActualizado, lblActualizado.Text);
@@ -233,8 +246,20 @@ namespace PRESENTACION
 
         public void MostrarError(string mensaje)
         {
+            MostrarPerfilFinanciero(false);
+            LlenarFinanzas(Array.Empty<PuntoGrafico>());
+            EstablecerResumen(Array.Empty<Agenda>(), Array.Empty<AlertaTaller>());
             lblActualizado.Text = "No se pudo actualizar. Vuelve a intentarlo.";
             ayudas.SetToolTip(lblActualizado, mensaje);
+        }
+
+        private void MostrarPerfilFinanciero(bool permitido)
+        {
+            if (mostrarFinanzas == permitido) return;
+            mostrarFinanzas = permitido;
+            btnNuevaVenta.Text = permitido ? "+ Nueva venta" : "+ Nueva cotización";
+            distribucionCompacta = null;
+            AdaptarDistribucion();
         }
 
         private void LlenarFinanzas(IReadOnlyList<PuntoGrafico> puntos)

@@ -2,12 +2,13 @@ using DATOS;
 using ENTIDADES;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace LOGICA
 {
     public class ArticuloService
     {
-        public int TotalArticulos() { return repositorio.Contar(); }
+        public int TotalArticulos() { SesionActual.VerificarEmpleado(); return repositorio.Contar(); }
         private readonly ArticuloRepository repositorio;
         private readonly ProveedorRepository proveedorRepositorio;
 
@@ -18,10 +19,11 @@ namespace LOGICA
         }
 
         public string Guardar(string nombre, double precio, double porcentajeIVA, string tipoArticulo,
-            int cantidad, string descripcion, int duracion, string nitProveedor)
+            decimal cantidad, string descripcion, int duracion, string nitProveedor)
         {
             try
             {
+                SesionActual.ExigirAdministrador();
                 string error = Validar(nombre, precio, porcentajeIVA, tipoArticulo, cantidad, descripcion, duracion, nitProveedor);
                 if (error != null) return error;
                 Proveedor proveedor;
@@ -40,10 +42,11 @@ namespace LOGICA
         }
 
         public string Modificar(int articuloId, string nombre, double precio, double porcentajeIVA,
-            string tipoArticulo, int cantidad, string descripcion, int duracion, string nitProveedor)
+            string tipoArticulo, decimal cantidad, string descripcion, int duracion, string nitProveedor)
         {
             try
             {
+                SesionActual.ExigirAdministrador();
                 Articulo actual = repositorio.BuscarId(articuloId);
                 if (actual == null) return "No se encontró el artículo para modificar.";
                 if ((actual is Repuesto) != string.Equals(tipoArticulo, "Repuesto", StringComparison.OrdinalIgnoreCase) && repositorio.TieneMovimientos(articuloId))
@@ -68,18 +71,26 @@ namespace LOGICA
 
         public Articulo BuscarId(int articuloId)
         {
+            SesionActual.VerificarEmpleado();
             return repositorio.BuscarId(articuloId);
         }
 
         public List<Articulo> Consultar()
         {
+            SesionActual.VerificarEmpleado();
             return repositorio.Consultar();
+        }
+
+        public List<Servicio> ConsultarCatalogoPublico()
+        {
+            return repositorio.Consultar().OfType<Servicio>().ToList();
         }
 
         public string Eliminar(int articuloId)
         {
             try
             {
+                SesionActual.ExigirAdministrador();
                 if (repositorio.BuscarId(articuloId) == null) return "No se encontró el artículo.";
                 repositorio.Eliminar(articuloId);
                 return "El artículo se eliminó correctamente.";
@@ -108,7 +119,7 @@ namespace LOGICA
         }
 
         private Articulo CrearArticulo(int id, string nombre, double precio, double iva, string tipo,
-            int cantidad, string descripcion, int duracion, string nitProveedor, out Proveedor proveedor)
+            decimal cantidad, string descripcion, int duracion, string nitProveedor, out Proveedor proveedor)
         {
             proveedor = null;
             if (string.Equals(tipo, "Repuesto", StringComparison.OrdinalIgnoreCase))
@@ -128,7 +139,7 @@ namespace LOGICA
             };
         }
 
-        private string Validar(string nombre, double precio, double iva, string tipo, int cantidad,
+        private string Validar(string nombre, double precio, double iva, string tipo, decimal cantidad,
             string descripcion, int duracion, string nitProveedor)
         {
             if (string.IsNullOrWhiteSpace(nombre) || nombre != nombre.Trim() || nombre.Contains("  ") || nombre.Length < 3 || nombre.Length > 100)
@@ -147,7 +158,7 @@ namespace LOGICA
 
             if (repuesto)
             {
-                if (cantidad < 0 || cantidad > 1000000) return "El stock debe estar entre 0 y 1.000.000 unidades.";
+                if (cantidad < 0 || cantidad > 1000000m || Math.Round(cantidad, 2) != cantidad) return "El stock debe estar entre 0 y 1.000.000 unidades y tener máximo dos decimales.";
                 if (string.IsNullOrWhiteSpace(nitProveedor)) return "Selecciona un proveedor para el repuesto.";
                 if (proveedorRepositorio.BuscarNit(nitProveedor) == null) return "El proveedor seleccionado no existe.";
             }

@@ -128,6 +128,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Agenda.cs" />
+    <Compile Include="SolicitudAgenda.cs" />
     <Compile Include="AlertaOperativa.cs" />
     <Compile Include="PuntoGrafico.cs" />
     <Compile Include="ResumenDashboard.cs" />
@@ -136,12 +137,14 @@
     <Compile Include="Persona\Cliente.cs" />
     <Compile Include="Factura\DetalleFactura.cs" />
     <Compile Include="Persona\Empleado.cs" />
+    <Compile Include="Persona\LiquidacionEmpleado.cs" />
     <Compile Include="Factura\Factura.cs" />
     <Compile Include="NotificacionMantenimiento.cs" />
     <Compile Include="Persona\Persona.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="Proveedor.cs" />
     <Compile Include="Articulo\Repuesto.cs" />
+    <Compile Include="Articulo\ServicioRepuesto.cs" />
     <Compile Include="Articulo\Servicio.cs" />
     <Compile Include="Soat.cs" />
     <Compile Include="Articulo\TipoArticulo.cs" />

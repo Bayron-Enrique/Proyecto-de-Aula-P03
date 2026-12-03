@@ -1,4 +1,4 @@
-﻿using DATOS;
+using DATOS;
 using ENTIDADES;
 using System;
 using System.Collections.Generic;
@@ -10,7 +10,7 @@ namespace LOGICA
 {
     public class VehiculoService
     {
-        public int TotalVehiculos() { return repositorio.Contar(); }
+        public int TotalVehiculos() { SesionActual.VerificarEmpleado(); return repositorio.Contar(); }
         VehiculoRepository repositorio;
         ClienteRepository clienteRepositorio;
 
@@ -21,6 +21,12 @@ namespace LOGICA
         }
 
         public List<Vehiculo> ConsultarPorClienteCedula(string cedula)
+        {
+            SesionActual.VerificarEmpleado();
+            return ConsultarParaClienteVinculado(cedula);
+        }
+
+        internal List<Vehiculo> ConsultarParaClienteVinculado(string cedula)
         {
             return repositorio.Consultar().Where(v => v.Cliente != null &&
                 string.Equals(v.Cliente.Cedula, cedula, StringComparison.Ordinal)).ToList();
@@ -79,6 +85,7 @@ namespace LOGICA
         {
             try
             {
+                SesionActual.VerificarEmpleado();
                 // Placa: ABC123 (carro) o ABC12D (moto)
                 if (string.IsNullOrWhiteSpace(placa))
                 {
@@ -221,6 +228,7 @@ namespace LOGICA
 
         public Vehiculo BuscarPlaca(string placa)
         {
+            SesionActual.VerificarEmpleado();
             return repositorio.BuscarPlaca(placa);
         }
 
@@ -229,11 +237,15 @@ namespace LOGICA
         {
             try
             {
-                Vehiculo vehiculo = BuscarPlaca(placa);
+                Empleado actor = SesionActual.VerificarEmpleado();
+                Vehiculo vehiculo = repositorio.BuscarPlaca(placa);
                 if (vehiculo == null)
                 {
                     return "No se encontro el vehiculo para modificar ...";
                 }
+                bool conservaPropietario = !SesionActual.CargoAdministrador(actor.Cargo);
+                if (conservaPropietario && !string.Equals(vehiculo.Cliente?.Cedula?.Trim(), cedulaCliente?.Trim(), StringComparison.Ordinal))
+                    return "Solo un administrador puede cambiar el propietario de un vehículo existente.";
                 if (modelo < 1950 || modelo > DateTime.Now.Year + 1)
                 {
                     return $"El modelo debe estar entre 1950 y {DateTime.Now.Year + 1} ...";
@@ -267,7 +279,7 @@ namespace LOGICA
                 vehiculo.Linea = linea;
                 vehiculo.Cliente = cliente;
 
-                repositorio.Modificar(vehiculo);
+                repositorio.Modificar(vehiculo, conservaPropietario);
                 return "El vehiculo se modifico correctamente ...";
             }
             catch (Exception ex)
@@ -296,6 +308,7 @@ namespace LOGICA
 
         public List<Vehiculo> Consultar()
         {
+            SesionActual.VerificarEmpleado();
             return repositorio.Consultar();
         }
 
@@ -303,6 +316,7 @@ namespace LOGICA
         {
             try
             {
+                SesionActual.ExigirAdministrador();
                 Vehiculo vehiculo = BuscarPlaca(placa);
 
                 if (vehiculo == null)

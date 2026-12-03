@@ -36,7 +36,8 @@ namespace DATOS
             {
                 comando.CommandType = CommandType.StoredProcedure;
                 AgregarParametros(comando, cargo);
-                conexion.Open(); comando.ExecuteNonQuery();
+                conexion.Open();
+                EjecutarConProteccionAdministradores(comando);
             }
         }
         public List<Cargo> Consultar()
@@ -71,7 +72,8 @@ namespace DATOS
             {
                 comando.CommandType = CommandType.StoredProcedure;
                 comando.Parameters.Add("p_id", OracleDbType.Int32).Value = cargo.CargoId;
-                conexion.Open(); comando.ExecuteNonQuery();
+                conexion.Open();
+                EjecutarConProteccionAdministradores(comando);
             }
         }
         private static Cargo Mapear(OracleDataReader reader)

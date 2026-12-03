@@ -35,11 +35,12 @@ namespace LOGICA
 
         public ResumenDashboard Cargar()
         {
+            bool puedeVerFinanzas = SesionActual.CargoAdministrador(SesionActual.VerificarEmpleado().Cargo);
             var listaClientes = clientes.Consultar();
             var listaVehiculos = vehiculos.Consultar();
             var listaArticulos = articulos.Consultar();
             var citas = agenda.Consultar();
-            var documentos = facturas.ConsultarCabeceras();
+            var documentos = puedeVerFinanzas ? facturas.ConsultarCabeceras() : new List<Factura>();
             var polizas = soat.Consultar();
             var recordatorios = mantenimiento.Consultar();
             var ahora = DateTime.Now;
@@ -53,6 +54,7 @@ namespace LOGICA
             return new ResumenDashboard
             {
                 Actualizado = ahora,
+                PuedeVerFinanzas = puedeVerFinanzas,
                 Clientes = listaClientes.Count,
                 ClientesTelegram = listaClientes.Count(c => c.TelegramChatId.HasValue),
                 Vehiculos = listaVehiculos.Count,
@@ -65,13 +67,13 @@ namespace LOGICA
                 CitasEnProceso = enProceso.Count,
                 CitasHoy = citas.Count(c => c.Fecha.Date == ahora.Date && !Es(c.Estado, "CANCELADA")),
                 VentasActivas = ventas.Sum(d => d.Total),
-                FacturasPendientes = documentos.Where(d => Es(d.EstadoPago, "Pendiente")).Sum(d => d.Total),
-                ResumenFinanciero = new[]
+                FacturasPendientes = porCobrar.Sum(d => d.Total),
+                ResumenFinanciero = puedeVerFinanzas ? new[]
                 {
                     new PuntoGrafico("Ventas pagadas", ventas.Where(d => Es(d.EstadoPago, "Pagada")).Sum(d => d.Total)),
                     new PuntoGrafico("Ventas pendientes", porCobrar.Sum(d => d.Total)),
                     new PuntoGrafico("Cotizaciones activas", documentos.Where(d => Es(d.TipoDocumento, "COTIZACION") && !Es(d.EstadoPago, "Anulada")).Sum(d => d.Total))
-                },
+                } : Array.Empty<PuntoGrafico>(),
                 EstadosCitas = new[]
                 {
                     new PuntoGrafico("Pendiente", pendientes.Count),
@@ -96,7 +98,7 @@ namespace LOGICA
                 yield return new AlertaOperativa
                 {
                     Tipo = "Stock",
-                    Detalle = $"{repuesto.Nombre} · {repuesto.Cantidad:N0} unidades",
+                    Detalle = $"{repuesto.Nombre} · {repuesto.Cantidad:0.##} unidades",
                     Estado = agotado ? "AGOTADO" : "STOCK BAJO",
                     Prioridad = agotado ? PrioridadAlerta.Critica : PrioridadAlerta.Advertencia
                 };

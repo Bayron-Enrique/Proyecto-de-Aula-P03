@@ -108,7 +108,7 @@ namespace DATOS
                                     stock.CommandType = CommandType.StoredProcedure;
                                     stock.Transaction = tx;
                                     stock.Parameters.Add("p_id", OracleDbType.Int32).Value = detalle.Articulo.ArticuloId;
-                                    stock.Parameters.Add("p_cantidad", OracleDbType.Int32).Value = detalle.Cantidad;
+                                    stock.Parameters.Add("p_cantidad", OracleDbType.Decimal).Value = detalle.Cantidad;
                                     stock.ExecuteNonQuery();
                                 }
                             }
@@ -192,6 +192,121 @@ namespace DATOS
             }
         }
 
+        // Ajusta las líneas del kit y convierte la cotización en una sola transacción.
+        // PKG_FACTURA.CONVERTIR_COTIZACION es el único que descuenta existencias aquí.
+        public void ConfirmarConsumoKitYConvertir(Factura factura, IList<ServicioRepuesto> consumos)
+        {
+            if (factura == null || factura.FacturaID <= 0) throw new ArgumentException("La cotización no es válida.");
+            if (consumos == null) throw new ArgumentNullException("consumos");
+
+            List<DetalleFactura> detalles = new DetalleFacturaRepository().ConsultarPorFactura(factura.FacturaID);
+            var porRepuesto = new Dictionary<int, ServicioRepuesto>();
+            foreach (ServicioRepuesto consumo in consumos)
+            {
+                if (!porRepuesto.ContainsKey(consumo.RepuestoArticuloId))
+                {
+                    porRepuesto[consumo.RepuestoArticuloId] = new ServicioRepuesto
+                    {
+                        RepuestoArticuloId = consumo.RepuestoArticuloId,
+                        NombreRepuesto = consumo.NombreRepuesto,
+                        Precio = consumo.Precio,
+                        PorcentajeIva = consumo.PorcentajeIva,
+                        StockActual = consumo.StockActual,
+                        CantidadUsada = 0m
+                    };
+                }
+                porRepuesto[consumo.RepuestoArticuloId].CantidadUsada += consumo.CantidadUsada;
+            }
+
+            using (OracleConnection conexion = ObtenerConexion())
+            {
+                conexion.Open();
+                using (OracleTransaction tx = conexion.BeginTransaction())
+                {
+                    try
+                    {
+                        foreach (ServicioRepuesto consumo in porRepuesto.Values)
+                        {
+                            DetalleFactura existente = detalles.FirstOrDefault(d => d.Articulo != null &&
+                                d.Articulo.ArticuloId == consumo.RepuestoArticuloId && d.Articulo is Repuesto);
+                            if (consumo.CantidadUsada > consumo.StockActual)
+                                throw new InvalidOperationException("Stock insuficiente para " + consumo.NombreRepuesto +
+                                    ". Disponible: " + consumo.StockActual.ToString("0.##") + ".");
+
+                            if (consumo.CantidadUsada <= 0m)
+                            {
+                                if (existente != null) EjecutarDetalle(conexion, tx, "TALLER.PKG_DETALLE_FACTURA.ELIMINAR", existente.DetalleFacturaID);
+                                if (existente != null) detalles.Remove(existente);
+                                continue;
+                            }
+
+                            Articulo repuesto = new Repuesto
+                            {
+                                ArticuloId = consumo.RepuestoArticuloId,
+                                Nombre = consumo.NombreRepuesto,
+                                PrecioVenta = consumo.Precio,
+                                PorcentajeIVA = consumo.PorcentajeIva
+                            };
+                            DetalleFactura nuevo = new DetalleFactura(consumo.CantidadUsada, repuesto);
+                            if (existente == null)
+                            {
+                                nuevo.FacturaID = factura.FacturaID;
+                                using (OracleCommand cmd = new OracleCommand("TALLER.PKG_DETALLE_FACTURA.GUARDAR", conexion))
+                                {
+                                    cmd.CommandType = CommandType.StoredProcedure; cmd.Transaction = tx;
+                                    AgregarParamsDetalleFactura(cmd, nuevo);
+                                    OracleParameter id = cmd.Parameters.Add("p_id", OracleDbType.Int32); id.Direction = ParameterDirection.Output;
+                                    cmd.ExecuteNonQuery(); nuevo.DetalleFacturaID = Convert.ToInt32(id.Value.ToString());
+                                }
+                                detalles.Add(nuevo);
+                            }
+                            else
+                            {
+                                nuevo.DetalleFacturaID = existente.DetalleFacturaID;
+                                nuevo.FacturaID = existente.FacturaID;
+                                using (OracleCommand cmd = new OracleCommand("TALLER.PKG_DETALLE_FACTURA.MODIFICAR", conexion))
+                                {
+                                    cmd.CommandType = CommandType.StoredProcedure; cmd.Transaction = tx;
+                                    AgregarParamsDetalleFactura(cmd, nuevo);
+                                    cmd.Parameters.Add("p_id", OracleDbType.Int32).Value = nuevo.DetalleFacturaID;
+                                    cmd.ExecuteNonQuery();
+                                }
+                                detalles[detalles.IndexOf(existente)] = nuevo;
+                            }
+                        }
+
+                        factura.Detalles = detalles;
+                        factura.CalcularTotales();
+                        using (OracleCommand cmd = new OracleCommand("TALLER.PKG_FACTURA.MODIFICAR", conexion))
+                        {
+                            cmd.CommandType = CommandType.StoredProcedure; cmd.Transaction = tx;
+                            AgregarParamsFactura(cmd, factura);
+                            cmd.Parameters.Add("p_id", OracleDbType.Int32).Value = factura.FacturaID;
+                            cmd.ExecuteNonQuery();
+                        }
+                        using (OracleCommand cmd = new OracleCommand("TALLER.PKG_FACTURA.CONVERTIR_COTIZACION", conexion))
+                        {
+                            cmd.CommandType = CommandType.StoredProcedure; cmd.Transaction = tx;
+                            cmd.Parameters.Add("p_id", OracleDbType.Int32).Value = factura.FacturaID;
+                            cmd.ExecuteNonQuery();
+                        }
+                        tx.Commit();
+                    }
+                    catch { tx.Rollback(); throw; }
+                }
+            }
+        }
+
+        private static void EjecutarDetalle(OracleConnection conexion, OracleTransaction tx, string procedimiento, int id)
+        {
+            using (OracleCommand cmd = new OracleCommand(procedimiento, conexion))
+            {
+                cmd.CommandType = CommandType.StoredProcedure; cmd.Transaction = tx;
+                cmd.Parameters.Add("p_id", OracleDbType.Int32).Value = id;
+                cmd.ExecuteNonQuery();
+            }
+        }
+
         public void AnularDocumento(int facturaId)
         {
             using (OracleConnection conexion = ObtenerConexion())
@@ -230,7 +345,7 @@ namespace DATOS
         private static void AgregarParamsDetalleFactura(OracleCommand cmd, DetalleFactura detalle)
         {
             cmd.BindByName = true;
-            cmd.Parameters.Add("p_cantidad", OracleDbType.Int32).Value = detalle.Cantidad;
+            cmd.Parameters.Add("p_cantidad", OracleDbType.Decimal).Value = detalle.Cantidad;
             cmd.Parameters.Add("p_valor_unitario", OracleDbType.Decimal).Value = detalle.ValorUnitario;
             cmd.Parameters.Add("p_valor_iva", OracleDbType.Decimal).Value = detalle.ValorIVA;
             cmd.Parameters.Add("p_factura_id", OracleDbType.Int32).Value = detalle.FacturaID;
@@ -255,6 +370,38 @@ namespace DATOS
                     while (reader.Read()) facturas.Add(Mapear(reader));
             }
             return facturas;
+        }
+
+        public List<Factura> ConsultarCotizaciones(int? facturaId = null)
+        {
+            const string sql = @"SELECT F.FACTURAID, F.FECHA, F.DESCUENTO, F.SUBTOTAL, F.IVA, F.TOTAL,
+             F.OBSERVACIONES, F.ESTADOPAGO, F.CLIENTE_CEDULA, F.EMPLEADO_CEDULA,
+             F.TIPO_DOCUMENTO, F.DOMICILIO, F.DIRECCION_DOMICILIO, F.AGENDA_AGENDAID,
+             CP.PRIMER_NOMBRE AS CLIENTE_PRIMER_NOMBRE, CP.SEGUNDO_NOMBRE AS CLIENTE_SEGUNDO_NOMBRE,
+             CP.PRIMER_APELLIDO AS CLIENTE_PRIMER_APELLIDO, CP.SEGUNDO_APELLIDO AS CLIENTE_SEGUNDO_APELLIDO,
+             EP.PRIMER_NOMBRE AS EMPLEADO_PRIMER_NOMBRE, EP.SEGUNDO_NOMBRE AS EMPLEADO_SEGUNDO_NOMBRE,
+             EP.PRIMER_APELLIDO AS EMPLEADO_PRIMER_APELLIDO, EP.SEGUNDO_APELLIDO AS EMPLEADO_SEGUNDO_APELLIDO,
+             V.PLACA AS VEHICULO_PLACA, V.MODELO AS VEHICULO_MODELO, V.MARCA AS VEHICULO_MARCA,
+             V.TIPO_VEHICULO AS VEHICULO_TIPO, V.COLOR AS VEHICULO_COLOR, V.LINEA AS VEHICULO_LINEA
+        FROM TALLER.FACTURA F
+        LEFT JOIN TALLER.CLIENTE C ON C.CEDULA = F.CLIENTE_CEDULA
+        LEFT JOIN TALLER.PERSONA CP ON CP.CEDULA = C.CEDULA
+        LEFT JOIN TALLER.EMPLEADO E ON E.CEDULA = F.EMPLEADO_CEDULA
+        LEFT JOIN TALLER.PERSONA EP ON EP.CEDULA = E.CEDULA
+        LEFT JOIN TALLER.DETALLE_VEHICULO DV ON DV.FACTURA_FACTURAID = F.FACTURAID
+        LEFT JOIN TALLER.VEHICULO V ON V.PLACA = DV.VEHICULO_PLACA
+       WHERE F.TIPO_DOCUMENTO = 'COTIZACION' AND (:id IS NULL OR F.FACTURAID = :id)
+       ORDER BY F.FECHA DESC, F.FACTURAID DESC";
+            var cotizaciones = new List<Factura>();
+            using (OracleConnection conexion = ObtenerConexion())
+            using (OracleCommand comando = new OracleCommand(sql, conexion) { BindByName = true })
+            {
+                comando.Parameters.Add("id", OracleDbType.Int32).Value = (object)facturaId ?? DBNull.Value;
+                conexion.Open();
+                using (OracleDataReader lector = comando.ExecuteReader())
+                    while (lector.Read()) cotizaciones.Add(Mapear(lector));
+            }
+            return cotizaciones;
         }
 
         private Factura Mapear(OracleDataReader reader)

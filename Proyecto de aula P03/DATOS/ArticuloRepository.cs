@@ -133,7 +133,7 @@ namespace DATOS
             decimal precio = Convert.ToDecimal(reader["PRECIO"]); decimal iva = Convert.ToDecimal(reader["PORCENTAJEIVA"]);
             if (string.Equals(tipo, "Repuesto", StringComparison.OrdinalIgnoreCase))
                 return new Repuesto { ArticuloId=id, Nombre=nombre, PrecioVenta=precio, PorcentajeIVA=iva,
-                    Cantidad=reader["CANTIDAD"]==DBNull.Value?0:Convert.ToInt32(reader["CANTIDAD"]),
+                    Cantidad=reader["CANTIDAD"]==DBNull.Value?0m:Convert.ToDecimal(reader["CANTIDAD"]),
                     Proveedor=reader["PROVEEDOR_NIT"]==DBNull.Value?null:new Proveedor { Nit=reader["PROVEEDOR_NIT"].ToString(),
                         RazonSocial=reader["PROVEEDOR_NOMBRE"]==DBNull.Value?null:reader["PROVEEDOR_NOMBRE"].ToString() } };
             if (string.Equals(tipo, "Servicio", StringComparison.OrdinalIgnoreCase))

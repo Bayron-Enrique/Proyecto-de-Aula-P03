@@ -6,6 +6,7 @@ namespace ENTIDADES
     public sealed class ResumenDashboard
     {
         public DateTime Actualizado { get; set; }
+        public bool PuedeVerFinanzas { get; set; }
         public int Clientes { get; set; }
         public int ClientesTelegram { get; set; }
         public int Vehiculos { get; set; }

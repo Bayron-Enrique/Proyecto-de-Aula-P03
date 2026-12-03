@@ -90,7 +90,7 @@ namespace DATOS
         {
             Articulo articulo;
             if (string.Equals(reader["TIPO_ARTICULO"].ToString(), "Repuesto", StringComparison.OrdinalIgnoreCase))
-                articulo = new Repuesto { Cantidad = reader["CANTIDAD"] == DBNull.Value ? 0 : Convert.ToInt32(reader["CANTIDAD"]),
+                articulo = new Repuesto { Cantidad = reader["CANTIDAD"] == DBNull.Value ? 0m : Convert.ToDecimal(reader["CANTIDAD"]),
                     Proveedor = reader["PROVEEDOR_NIT"] == DBNull.Value ? null : new Proveedor { Nit = reader["PROVEEDOR_NIT"].ToString() } };
             else articulo = new Servicio { Duracion = reader["DURACION"] == DBNull.Value ? 0 : Convert.ToInt32(reader["DURACION"]),
                 Descripcion = reader["DESCRIPCION"] == DBNull.Value ? string.Empty : reader["DESCRIPCION"].ToString() };

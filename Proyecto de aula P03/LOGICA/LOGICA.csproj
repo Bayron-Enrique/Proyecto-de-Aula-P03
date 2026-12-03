@@ -129,14 +129,17 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="AgendaService.cs" />
+    <Compile Include="SolicitudAgendaService.cs" />
     <Compile Include="ArticuloService.cs" />
     <Compile Include="CargoService.cs" />
     <Compile Include="ClienteService.cs" />
     <Compile Include="DashboardService.cs" />
     <Compile Include="EmpleadoService.cs" />
+    <Compile Include="LiquidacionEmpleadoService.cs" />
     <Compile Include="SesionActual.cs" />
     <Compile Include="Email.cs" />
     <Compile Include="FacturaService.cs" />
+    <Compile Include="ServicioRepuestoService.cs" />
     <Compile Include="NotificacionMantenimientoService.cs" />
     <Compile Include="PasswordHasher.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />

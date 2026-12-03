@@ -44,6 +44,12 @@ namespace PRESENTACION
             this.btnEliminar = new System.Windows.Forms.Button();
             this.btnProveedores = new System.Windows.Forms.Button();
             this.editorArticulo = new System.Windows.Forms.Panel();
+            this.pnlKitServicio = new System.Windows.Forms.Panel();
+            this.cmbRepuestoKit = new System.Windows.Forms.ComboBox();
+            this.nudCantidadKit = new System.Windows.Forms.NumericUpDown();
+            this.gridKit = new System.Windows.Forms.DataGridView();
+            this.btnAsociarKit = new System.Windows.Forms.Button();
+            this.btnQuitarKit = new System.Windows.Forms.Button();
             this.editorArticuloAcciones = new System.Windows.Forms.FlowLayoutPanel();
             this.editorArticuloCampos = new System.Windows.Forms.TableLayoutPanel();
             this.lblTxtNombre = new System.Windows.Forms.Label();
@@ -76,6 +82,9 @@ namespace PRESENTACION
             ((System.ComponentModel.ISupportInitialize)(this.errores)).BeginInit();
             this.encabezado.SuspendLayout();
             this.editorArticulo.SuspendLayout();
+            this.pnlKitServicio.SuspendLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.nudCantidadKit)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.gridKit)).BeginInit();
             this.editorArticuloAcciones.SuspendLayout();
             this.editorArticuloCampos.SuspendLayout();
             this.listadoArticulos.SuspendLayout();
@@ -309,6 +318,7 @@ namespace PRESENTACION
             this.editorArticulo.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
             this.editorArticulo.BackColor = System.Drawing.Color.White;
             this.editorArticulo.Controls.Add(this.editorArticuloAcciones);
+            this.editorArticulo.Controls.Add(this.pnlKitServicio);
             this.editorArticulo.Controls.Add(this.editorArticuloCampos);
             this.editorArticulo.Controls.Add(this.editorArticuloTitulo);
             this.editorArticulo.Dock = System.Windows.Forms.DockStyle.Top;
@@ -499,6 +509,32 @@ namespace PRESENTACION
             this.editorArticuloTitulo.TabIndex = 0;
             this.editorArticuloTitulo.Text = "Datos del artículo";
             this.editorArticuloTitulo.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            //
+            // pnlKitServicio
+            //
+            this.pnlKitServicio.BackColor = System.Drawing.Color.FromArgb(248, 250, 252);
+            this.pnlKitServicio.Visible = false;
+            this.pnlKitServicio.Dock = System.Windows.Forms.DockStyle.Top;
+            this.pnlKitServicio.Height = 122;
+            this.pnlKitServicio.Padding = new System.Windows.Forms.Padding(8, 4, 8, 4);
+            this.pnlKitServicio.Name = "pnlKitServicio";
+            this.pnlKitServicio.Controls.Add(this.gridKit);
+            this.pnlKitServicio.Controls.Add(this.btnQuitarKit);
+            this.pnlKitServicio.Controls.Add(this.btnAsociarKit);
+            this.pnlKitServicio.Controls.Add(this.nudCantidadKit);
+            this.pnlKitServicio.Controls.Add(this.cmbRepuestoKit);
+            this.pnlKitServicio.Controls.Add(new System.Windows.Forms.Label { Text = "Kit del servicio · repuesto y cantidad sugerida", Dock = System.Windows.Forms.DockStyle.Top, Height = 22, Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold), ForeColor = System.Drawing.Color.FromArgb(55, 65, 81) });
+            this.cmbRepuestoKit.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.cmbRepuestoKit.Location = new System.Drawing.Point(8, 29); this.cmbRepuestoKit.Size = new System.Drawing.Size(320, 25); this.cmbRepuestoKit.Name = "cmbRepuestoKit";
+            this.nudCantidadKit.DecimalPlaces = 2; this.nudCantidadKit.Minimum = 0.01M; this.nudCantidadKit.Maximum = 1000000M; this.nudCantidadKit.Value = 1M;
+            this.nudCantidadKit.Location = new System.Drawing.Point(336, 29); this.nudCantidadKit.Size = new System.Drawing.Size(105, 25); this.nudCantidadKit.Name = "nudCantidadKit";
+            this.btnAsociarKit.Text = "Asociar"; this.btnAsociarKit.Location = new System.Drawing.Point(450, 27); this.btnAsociarKit.Size = new System.Drawing.Size(95, 28); this.btnAsociarKit.Name = "btnAsociarKit";
+            this.btnQuitarKit.Text = "Quitar"; this.btnQuitarKit.Location = new System.Drawing.Point(551, 27); this.btnQuitarKit.Size = new System.Drawing.Size(85, 28); this.btnQuitarKit.Name = "btnQuitarKit";
+            this.gridKit.AllowUserToAddRows = false; this.gridKit.AllowUserToDeleteRows = false; this.gridKit.ReadOnly = true;
+            this.gridKit.AutoSizeColumnsMode = System.Windows.Forms.DataGridViewAutoSizeColumnsMode.Fill; this.gridKit.RowHeadersVisible = false;
+            this.gridKit.Location = new System.Drawing.Point(8, 59); this.gridKit.Size = new System.Drawing.Size(640, 58); this.gridKit.Name = "gridKit";
+            this.gridKit.Columns.Add(new System.Windows.Forms.DataGridViewTextBoxColumn { Name = "NombreRepuesto", HeaderText = "Repuesto", DataPropertyName = "NombreRepuesto" });
+            this.gridKit.Columns.Add(new System.Windows.Forms.DataGridViewTextBoxColumn { Name = "CantidadSugerida", HeaderText = "Cantidad sugerida", DataPropertyName = "CantidadSugerida", DefaultCellStyle = new System.Windows.Forms.DataGridViewCellStyle { Format = "0.##" } });
             // 
             // espacioArticulos
             // 
@@ -779,6 +815,9 @@ namespace PRESENTACION
             this.encabezado.ResumeLayout(false);
             this.editorArticulo.ResumeLayout(false);
             this.editorArticulo.PerformLayout();
+            this.pnlKitServicio.ResumeLayout(false);
+            ((System.ComponentModel.ISupportInitialize)(this.nudCantidadKit)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.gridKit)).EndInit();
             this.editorArticuloAcciones.ResumeLayout(false);
             this.editorArticuloCampos.ResumeLayout(false);
             this.editorArticuloCampos.PerformLayout();
@@ -829,6 +868,12 @@ namespace PRESENTACION
         private Label lblTxtBuscar;
         private Label lblCmbFiltroTipo;
         private DataGridView grid;
+        private Panel pnlKitServicio;
+        private ComboBox cmbRepuestoKit;
+        private NumericUpDown nudCantidadKit;
+        private DataGridView gridKit;
+        private Button btnAsociarKit;
+        private Button btnQuitarKit;
         private DataGridViewTextBoxColumn gridColArticuloId;
         private DataGridViewTextBoxColumn gridColNombre;
         private DataGridViewTextBoxColumn gridColTipo;
