@@ -144,6 +144,7 @@
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="Proveedor.cs" />
     <Compile Include="Articulo\Repuesto.cs" />
+    <Compile Include="Articulo\ServicioRepuesto.cs" />
     <Compile Include="Articulo\Servicio.cs" />
     <Compile Include="Soat.cs" />
     <Compile Include="Articulo\TipoArticulo.cs" />

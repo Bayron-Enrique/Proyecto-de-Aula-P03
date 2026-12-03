@@ -31,7 +31,11 @@ namespace PRESENTACION
         private List<Articulo> articulos = new List<Articulo>();
         private List<Factura> facturas = new List<Factura>();
         private readonly List<DetalleFactura> carrito = new List<DetalleFactura>();
+        private readonly List<DetalleFactura> lineasRepuestosCita = new List<DetalleFactura>();
+        private readonly List<ServicioRepuesto> consumosRepuestosVenta = new List<ServicioRepuesto>();
+        private readonly List<ServicioRepuesto> consumosRepuestosCita = new List<ServicioRepuesto>();
         private DetalleFactura lineaServicioCita;
+        private bool procesandoSeleccionCita;
         private ComboBox cmbTipo, cmbCliente, cmbEmpleado, cmbVehiculo, cmbAgenda, cmbArticulo;
         private ComboBox cmbEstadoPago;
         private DateTimePicker dtpFecha;
@@ -350,7 +354,7 @@ namespace PRESENTACION
 
             var accionesDetalle = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, MinimumSize = new Size(0, 44), Padding = new Padding(10, 4, 0, 3), BackColor = Color.White };
             cmbArticulo = CrearCombo(); cmbArticulo.Dock = DockStyle.None; cmbArticulo.Width = 260;
-            nudCantidad = new NumericUpDown { Minimum = 1, Maximum = 1000000, Value = 1, Width = 90, DecimalPlaces = 0, ThousandsSeparator = true };
+            nudCantidad = new NumericUpDown { Minimum = 0.01m, Maximum = 1000000, Value = 1, Width = 90, DecimalPlaces = 2, Increment = 0.25m, ThousandsSeparator = true };
             nudDescuento = new NumericUpDown { Minimum = 0, Maximum = 99999999.99M, Value = 0, Width = 130, DecimalPlaces = 2, ThousandsSeparator = true };
             nudDescuento.Enabled = cmbEstadoPago.Enabled = SesionActual.EsAdministrador;
             var btnAgregar = CrearBoton("Agregar ítem", 118); var btnQuitar = CrearBoton("Quitar ítem", 108);
@@ -478,7 +482,7 @@ namespace PRESENTACION
 
         private void NuevoDocumento()
         {
-            carrito.Clear(); lineaServicioCita = null; ActualizarCarrito(); errores.Clear();
+            carrito.Clear(); lineasRepuestosCita.Clear(); consumosRepuestosVenta.Clear(); consumosRepuestosCita.Clear(); lineaServicioCita = null; ActualizarCarrito(); errores.Clear();
             txtObservaciones.Clear(); txtDireccion.Clear(); chkDomicilio.Checked = false;
             cmbTipo.SelectedIndex = 0; cmbEstadoPago.SelectedItem = "Pendiente"; dtpFecha.Value = DateTime.Now;
             nudCantidad.Value = 1; nudDescuento.Value = 0;
@@ -519,41 +523,93 @@ namespace PRESENTACION
 
         private void SeleccionarVehiculoDeCita(object sender, EventArgs e)
         {
+            if (procesandoSeleccionCita) return;
             if (!(cmbAgenda.SelectedValue is int id)) return;
-
-            QuitarServicioAgregadoPorCita();
-            if (id == 0) return;
-
-            Agenda cita = agendas.FirstOrDefault(a => a.AgendaID == id);
-            if (cita?.Vehiculo == null) return;
-
-            if (!string.Equals(cmbVehiculo.SelectedValue as string, cita.Vehiculo.Placa, StringComparison.Ordinal))
-                cmbVehiculo.SelectedValue = cita.Vehiculo.Placa;
-            // Cambiar el vehículo vuelve a enlazar la lista de citas y la deja en "Sin cita".
-            cmbAgenda.SelectedValue = id;
-
-            Servicio servicio = articulos.OfType<Servicio>()
-                .FirstOrDefault(a => a.ArticuloId == cita.ArticuloServicio?.ArticuloId);
-            if (servicio == null)
+            procesandoSeleccionCita = true;
+            string etapa = "preparar la cita seleccionada";
+            try
             {
-                MessageBox.Show(this, "La cita no tiene un servicio válido en el catálogo de artículos.",
-                    "Servicio de la cita", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
+                QuitarServicioAgregadoPorCita();
+                if (id == 0) return;
 
-            // Si el usuario ya agregó manualmente ese servicio, no duplicarlo.
-            if (!carrito.Any(d => d.Articulo != null && d.Articulo.ArticuloId == servicio.ArticuloId))
-            {
-                lineaServicioCita = new DetalleFactura(1, servicio);
-                carrito.Add(lineaServicioCita);
+                Agenda cita = agendas.FirstOrDefault(a => a.AgendaID == id);
+                if (cita?.Vehiculo == null) throw new InvalidOperationException("La cita no tiene un vehículo asociado.");
+
+                if (!string.Equals(cmbVehiculo.SelectedValue as string, cita.Vehiculo.Placa, StringComparison.Ordinal))
+                {
+                    cmbVehiculo.SelectedValue = cita.Vehiculo.Placa;
+                    // El cambio de vehículo vuelve a cargar las citas del combo.
+                    cmbAgenda.SelectedValue = id;
+                }
+
+                Servicio servicio = articulos.OfType<Servicio>()
+                    .FirstOrDefault(a => a.ArticuloId == cita.ArticuloServicio?.ArticuloId);
+                if (servicio == null) throw new InvalidOperationException("La cita no tiene un servicio válido en el catálogo de artículos.");
+
+                // Si el servicio ya estaba en el carrito, se conserva esa línea y solo se añaden sus repuestos.
+                DetalleFactura servicioExistente = carrito.FirstOrDefault(d => d.Articulo is Servicio && d.Articulo.ArticuloId == servicio.ArticuloId);
+                if (servicioExistente == null) lineaServicioCita = new DetalleFactura(1, servicio);
+
+                etapa = "consultar los repuestos asociados al servicio en Oracle";
+                List<ServicioRepuesto> kit = facturaService.ConsultarKitServicio(servicio.ArticuloId);
+                if (kit.Count > 0)
+                {
+                    foreach (ServicioRepuesto item in kit) item.CantidadUsada = item.CantidadSugerida;
+                    using (FrmConsumoRepuestosServicio dialogo = new FrmConsumoRepuestosServicio(kit))
+                    {
+                        if (dialogo.ShowDialog(this) != DialogResult.OK)
+                        {
+                            lineaServicioCita = null;
+                            cmbAgenda.SelectedIndex = 0;
+                            return;
+                        }
+                        kit = dialogo.Consumos.ToList();
+                    }
+                    string errorStock = ValidarStockKit(kit);
+                    if (errorStock != null)
+                    {
+                        MessageBox.Show(this, errorStock, "Inventario", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        lineaServicioCita = null;
+                        cmbAgenda.SelectedIndex = 0;
+                        return;
+                    }
+                    consumosRepuestosVenta.AddRange(kit);
+                    consumosRepuestosCita.AddRange(kit);
+                    foreach (ServicioRepuesto item in kit.Where(x => x.CantidadUsada > 0m))
+                    {
+                        Repuesto repuesto = articulos.OfType<Repuesto>().FirstOrDefault(a => a.ArticuloId == item.RepuestoArticuloId) ??
+                            new Repuesto { ArticuloId = item.RepuestoArticuloId, Nombre = item.NombreRepuesto, PrecioVenta = item.Precio, PorcentajeIVA = item.PorcentajeIva, Cantidad = item.StockActual };
+                        DetalleFactura lineaKit = new DetalleFactura(item.CantidadUsada, repuesto);
+                        carrito.Add(lineaKit);
+                        lineasRepuestosCita.Add(lineaKit);
+                    }
+                }
+                if (servicioExistente == null) carrito.Add(lineaServicioCita);
                 ActualizarCarrito();
+            }
+            catch (Exception ex)
+            {
+                try { QuitarServicioAgregadoPorCita(); }
+                catch { }
+                if (cmbAgenda.Items.Count > 0) cmbAgenda.SelectedIndex = 0;
+                MessageBox.Show(this,
+                    "No se pudo " + etapa + ". Revisa la conexión y el paquete de servicios/repuestos. Detalle: " + ex.Message,
+                    "No se pudo cargar la cita", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            finally
+            {
+                procesandoSeleccionCita = false;
             }
         }
 
         private void QuitarServicioAgregadoPorCita()
         {
-            if (lineaServicioCita == null) return;
-            carrito.Remove(lineaServicioCita);
+            if (lineaServicioCita == null && lineasRepuestosCita.Count == 0) return;
+            if (lineaServicioCita != null) carrito.Remove(lineaServicioCita);
+            foreach (DetalleFactura linea in lineasRepuestosCita) carrito.Remove(linea);
+            foreach (ServicioRepuesto item in consumosRepuestosCita) consumosRepuestosVenta.Remove(item);
+            lineasRepuestosCita.Clear();
+            consumosRepuestosCita.Clear();
             lineaServicioCita = null;
             ActualizarCarrito();
         }
@@ -583,9 +639,9 @@ namespace PRESENTACION
             // Si el usuario agrega el mismo artículo manualmente, se crea otra línea independiente.
             DetalleFactura linea = carrito.FirstOrDefault(d => !ReferenceEquals(d, lineaServicioCita) &&
                 d.Articulo != null && d.Articulo.ArticuloId == opcion.Id);
-            int cantidad = (int)nudCantidad.Value;
-            long acumulada = (long)(linea?.Cantidad ?? 0) + cantidad;
-            if (acumulada > int.MaxValue)
+            decimal cantidad = nudCantidad.Value;
+            decimal acumulada = (linea?.Cantidad ?? 0m) + cantidad;
+            if (acumulada > 1000000m)
             {
                 MessageBox.Show(this, "La cantidad acumulada supera el máximo permitido.", "Validación", MessageBoxButtons.OK, MessageBoxIcon.Warning); return;
             }
@@ -595,19 +651,69 @@ namespace PRESENTACION
                     "Inventario", MessageBoxButtons.OK, MessageBoxIcon.Warning); return;
             }
             decimal descuento = nudDescuento.Value;
-            decimal subtotal = opcion.Articulo.PrecioVenta * (int)nudCantidad.Value;
+            decimal subtotal = opcion.Articulo.PrecioVenta * cantidad;
             if (descuento > subtotal)
             {
                 MessageBox.Show(this, "El descuento no puede superar el subtotal de la línea.", "Validación", MessageBoxButtons.OK, MessageBoxIcon.Warning); return;
             }
+            List<ServicioRepuesto> kit = new List<ServicioRepuesto>();
+            if (opcion.Articulo is Servicio servicio)
+            {
+                kit = facturaService.ConsultarKitServicio(servicio.ArticuloId);
+                foreach (ServicioRepuesto item in kit)
+                {
+                    item.CantidadSugerida *= cantidad;
+                    item.CantidadUsada = item.CantidadSugerida;
+                }
+                if (kit.Count > 0 && cmbTipo.Text == "VENTA")
+                {
+                    using (FrmConsumoRepuestosServicio dialogo = new FrmConsumoRepuestosServicio(kit))
+                    {
+                        if (dialogo.ShowDialog(this) != DialogResult.OK) return;
+                        kit = dialogo.Consumos.ToList();
+                    }
+                    consumosRepuestosVenta.AddRange(kit);
+                    string errorStock = ValidarStockKit(kit);
+                    if (errorStock != null) { MessageBox.Show(this, errorStock, "Inventario", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+                }
+            }
+
             if (linea == null)
                 carrito.Add(new DetalleFactura(cantidad, opcion.Articulo) { Descuento = descuento });
             else
             {
-                linea.Cantidad = (int)acumulada;
+                linea.Cantidad = acumulada;
                 linea.Descuento += descuento;
             }
+            foreach (ServicioRepuesto item in kit.Where(x => x.CantidadUsada > 0m))
+                AgregarRepuestoAlCarrito(item);
             ActualizarCarrito(); nudDescuento.Value = 0; nudCantidad.Value = 1;
+        }
+
+        private string ValidarStockKit(IEnumerable<ServicioRepuesto> consumos)
+        {
+            foreach (var grupo in consumos.GroupBy(x => x.RepuestoArticuloId))
+            {
+                ServicioRepuesto item = grupo.First();
+                decimal actual = carrito.Where(d => d.Articulo is Repuesto && d.Articulo.ArticuloId == item.RepuestoArticuloId)
+                    .Sum(d => d.Cantidad);
+                decimal solicitada = grupo.Sum(x => x.CantidadUsada);
+                if (actual + solicitada > item.StockActual)
+                    return "Stock insuficiente para " + item.NombreRepuesto + ". Ya agregaste " + actual.ToString("0.##") +
+                        " y el kit requiere " + solicitada.ToString("0.##") + "; disponibles " + item.StockActual.ToString("0.##") + ".";
+            }
+            return null;
+        }
+
+        private void AgregarRepuestoAlCarrito(ServicioRepuesto item)
+        {
+            Repuesto repuesto = articulos.OfType<Repuesto>().FirstOrDefault(a => a.ArticuloId == item.RepuestoArticuloId);
+            if (repuesto == null)
+                repuesto = new Repuesto { ArticuloId = item.RepuestoArticuloId, Nombre = item.NombreRepuesto, PrecioVenta = item.Precio,
+                    PorcentajeIVA = item.PorcentajeIva, Cantidad = item.StockActual };
+            DetalleFactura linea = carrito.FirstOrDefault(d => d.Articulo is Repuesto && d.Articulo.ArticuloId == item.RepuestoArticuloId);
+            if (linea == null) carrito.Add(new DetalleFactura(item.CantidadUsada, repuesto));
+            else linea.Cantidad += item.CantidadUsada;
         }
 
         private void QuitarItem_Click(object sender, EventArgs e)
@@ -652,10 +758,12 @@ namespace PRESENTACION
                 Observaciones = string.IsNullOrWhiteSpace(txtObservaciones.Text) ? null : txtObservaciones.Text.Trim(),
                 Detalles = new List<DetalleFactura>(carrito)
             };
-            string resultado = facturaService.GuardarDocumento(factura);
+            string resultado = consumosRepuestosVenta.Count > 0
+                ? facturaService.ConfirmarConsumoRepuestosServicio(factura, consumosRepuestosVenta)
+                : facturaService.GuardarDocumento(factura);
             bool correcto = resultado.StartsWith("Se registró el documento", StringComparison.OrdinalIgnoreCase);
             MessageBox.Show(this, resultado, correcto ? "Documento" : "No se pudo guardar", MessageBoxButtons.OK, correcto ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
-            if (correcto) { carrito.Clear(); ActualizarCarrito(); txtObservaciones.Clear(); txtDireccion.Clear(); chkDomicilio.Checked = false; CargarHistorial(true); }
+            if (correcto) { carrito.Clear(); lineasRepuestosCita.Clear(); consumosRepuestosVenta.Clear(); consumosRepuestosCita.Clear(); ActualizarCarrito(); txtObservaciones.Clear(); txtDireccion.Clear(); chkDomicilio.Checked = false; CargarHistorial(true); }
         }
 
         private void CargarHistorial(bool actualizarOpciones = false)
@@ -700,7 +808,32 @@ namespace PRESENTACION
             if (factura == null || !string.Equals(factura.TipoDocumento, "COTIZACION", StringComparison.OrdinalIgnoreCase))
             { MessageBox.Show(this, "Selecciona una cotización para convertir.", "Historial", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
             if (MessageBox.Show(this, "¿Convertir la cotización " + factura.FacturaID + " en venta? Se descontará el stock de repuestos.", "Confirmar conversión", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-            string mensaje = facturaService.ConvertirCotizacionEnVenta(factura.FacturaID);
+            List<ServicioRepuesto> consumos = new List<ServicioRepuesto>();
+            foreach (DetalleFactura detalle in factura.Detalles.Where(d => d.Articulo is Servicio))
+            {
+                foreach (ServicioRepuesto item in facturaService.ConsultarKitServicio(detalle.Articulo.ArticuloId))
+                {
+                    item.CantidadSugerida *= detalle.Cantidad;
+                    item.CantidadUsada = item.CantidadSugerida;
+                    consumos.Add(item);
+                }
+            }
+            string mensaje;
+            if (consumos.Count > 0)
+            {
+                List<ServicioRepuesto> agrupados = consumos.GroupBy(x => x.RepuestoArticuloId).Select(g => new ServicioRepuesto
+                {
+                    ServicioArticuloId = g.First().ServicioArticuloId, RepuestoArticuloId = g.Key,
+                    NombreRepuesto = g.First().NombreRepuesto, Precio = g.First().Precio, PorcentajeIva = g.First().PorcentajeIva,
+                    StockActual = g.Min(x => x.StockActual), CantidadSugerida = g.Sum(x => x.CantidadSugerida), CantidadUsada = g.Sum(x => x.CantidadUsada)
+                }).ToList();
+                using (FrmConsumoRepuestosServicio dialogo = new FrmConsumoRepuestosServicio(agrupados))
+                {
+                    if (dialogo.ShowDialog(this) != DialogResult.OK) return;
+                    mensaje = facturaService.ConfirmarConsumoRepuestosServicio(factura.FacturaID, dialogo.Consumos);
+                }
+            }
+            else mensaje = facturaService.ConvertirCotizacionEnVenta(factura.FacturaID);
             bool correcto = mensaje.StartsWith("La cotización se convirtió", StringComparison.OrdinalIgnoreCase);
             MessageBox.Show(this, mensaje, "Conversión", MessageBoxButtons.OK, correcto ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
             if (correcto) CargarHistorial(true);
@@ -743,13 +876,13 @@ namespace PRESENTACION
         }
         private sealed class LineaCarrito
         {
-            public string Articulo { get; set; } public string Tipo { get; set; } public int Cantidad { get; set; } public decimal Precio { get; set; }
+            public string Articulo { get; set; } public string Tipo { get; set; } public decimal Cantidad { get; set; } public decimal Precio { get; set; }
             public decimal PorcentajeIVA { get; set; } public decimal Descuento { get; set; } public decimal Subtotal { get; set; } public decimal Iva { get; set; } public decimal Total { get; set; }
             public static LineaCarrito Crear(DetalleFactura d) { return new LineaCarrito { Articulo = d.Descripcion, Tipo = d.Articulo is Repuesto ? "Repuesto" : "Servicio", Cantidad = d.Cantidad, Precio = d.ValorUnitario, PorcentajeIVA = d.PorcentajeIVA, Descuento = d.Descuento, Subtotal = d.Subtotal, Iva = d.ValorIVA, Total = d.Total }; }
         }
         private sealed class LineaHistorial
         {
-            public string Articulo { get; set; } public int Cantidad { get; set; } public decimal Precio { get; set; } public decimal Descuento { get; set; } public decimal Iva { get; set; } public decimal Total { get; set; }
+            public string Articulo { get; set; } public decimal Cantidad { get; set; } public decimal Precio { get; set; } public decimal Descuento { get; set; } public decimal Iva { get; set; } public decimal Total { get; set; }
             public static LineaHistorial Crear(DetalleFactura d) { return new LineaHistorial { Articulo = d.Descripcion, Cantidad = d.Cantidad, Precio = d.ValorUnitario, Descuento = d.Descuento, Iva = d.ValorIVA, Total = d.Total }; }
         }
         private sealed class FacturaFila

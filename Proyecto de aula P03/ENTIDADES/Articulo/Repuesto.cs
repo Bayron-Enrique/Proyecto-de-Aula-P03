@@ -8,7 +8,7 @@ namespace ENTIDADES
 {
     public class Repuesto : Articulo
     {
-        public int Cantidad { get; set; }
+        public decimal Cantidad { get; set; }
         public Proveedor Proveedor { get; set; }
     }
 }

@@ -98,7 +98,7 @@ namespace LOGICA
                 yield return new AlertaOperativa
                 {
                     Tipo = "Stock",
-                    Detalle = $"{repuesto.Nombre} · {repuesto.Cantidad:N0} unidades",
+                    Detalle = $"{repuesto.Nombre} · {repuesto.Cantidad:0.##} unidades",
                     Estado = agotado ? "AGOTADO" : "STOCK BAJO",
                     Prioridad = agotado ? PrioridadAlerta.Critica : PrioridadAlerta.Advertencia
                 };

@@ -10,7 +10,7 @@ namespace ENTIDADES
     public class DetalleFactura
     {
         public int DetalleFacturaID { get; set; }
-        public int Cantidad { get; set; }
+        public decimal Cantidad { get; set; }
         public decimal ValorUnitario { get; set; }
         public int FacturaID { get; set; }
         public decimal PorcentajeIVA { get; set; }
@@ -23,7 +23,7 @@ namespace ENTIDADES
 
         }
 
-        public DetalleFactura(int cantidad, Articulo articulo)
+        public DetalleFactura(decimal cantidad, Articulo articulo)
         {
             Cantidad = cantidad;
             Articulo = articulo;
@@ -57,7 +57,7 @@ namespace ENTIDADES
         {
             return $"|DetalleID: {DetalleFacturaID} " +
                 $"|Articulo: {Descripcion} " +
-                $"|Cantidad: {Cantidad} " +
+                $"|Cantidad: {Cantidad:0.##} " +
                 $"|Valor Unitario: {ValorUnitario} " +
                 $"|Subtotal: {Subtotal}" +
                 $"|IVA:({PorcentajeIVA}%): {ValorIVA}" +

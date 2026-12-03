@@ -18,6 +18,7 @@ namespace LOGICA
         ArticuloRepository articuloRepositorio;
         private readonly VehiculoRepository vehiculoRepositorio;
         private readonly AgendaRepository agendaRepositorio;
+        private readonly ServicioRepuestoService servicioRepuestoService;
 
         public FacturaService(
             FacturaRepository repositorio,
@@ -45,6 +46,7 @@ namespace LOGICA
             this.empleadoRepositorio = empleadoRepositorio;
             this.articuloRepositorio = articuloRepositorio;
             this.detalleRepositorio = detalleRepositorio;
+            this.servicioRepuestoService = new ServicioRepuestoService(new ServicioRepuestoRepository());
             this.vehiculoRepositorio = new VehiculoRepository();
             this.agendaRepositorio = new AgendaRepository();
         }
@@ -107,7 +109,7 @@ namespace LOGICA
 
                 foreach (DetalleFactura detalle in factura.Detalles)
                 {
-                    if (detalle == null || detalle.Articulo == null || detalle.Cantidad < 1) return "Cada línea debe tener un artículo y una cantidad positiva.";
+                    if (detalle == null || detalle.Articulo == null || detalle.Cantidad <= 0m || Math.Round(detalle.Cantidad, 2) != detalle.Cantidad) return "Cada línea debe tener un artículo y una cantidad positiva de hasta dos decimales.";
                     Articulo articulo = articuloRepositorio.BuscarId(detalle.Articulo.ArticuloId);
                     if (articulo == null) return "Uno de los artículos ya no existe.";
                     if (!administrador && detalle.ValorUnitario != 0 && detalle.ValorUnitario != articulo.PrecioVenta)
@@ -145,6 +147,56 @@ namespace LOGICA
                 return "La cotización se convirtió en venta y se actualizó el inventario.";
             }
             catch (Exception ex) { return "No se pudo convertir la cotización: " + ex.Message; }
+        }
+
+        public List<ServicioRepuesto> ConsultarKitServicio(int servicioId)
+        {
+            return servicioRepuestoService.ConsultarPorServicio(servicioId);
+        }
+
+        public string ConfirmarConsumoRepuestosServicio(int facturaId, IList<ServicioRepuesto> consumos)
+        {
+            try
+            {
+                if (facturaId <= 0) return "Selecciona una cotización válida.";
+                if (consumos == null) return "No se recibieron las cantidades usadas.";
+                foreach (ServicioRepuesto item in consumos)
+                {
+                    if (item == null || item.CantidadUsada < 0m || Math.Round(item.CantidadUsada, 2) != item.CantidadUsada)
+                        return "La cantidad usada no puede ser negativa y admite máximo dos decimales.";
+                    if (item.CantidadUsada > item.StockActual)
+                        return "Stock insuficiente para " + item.NombreRepuesto + ". Disponible: " + item.StockActual.ToString("0.##") + ".";
+                }
+                Factura factura = BuscarId(facturaId);
+                if (factura == null) return "No se encontró la cotización.";
+                if (!string.Equals(factura.TipoDocumento, "COTIZACION", StringComparison.OrdinalIgnoreCase))
+                    return "El documento seleccionado ya no es una cotización.";
+                repositorio.ConfirmarConsumoKitYConvertir(factura, consumos);
+                return "Se confirmó el consumo, se actualizó la cotización y se convirtió en venta.";
+            }
+            catch (Exception ex) { return "No se pudo confirmar el consumo: " + ex.Message; }
+        }
+
+        public string ConfirmarConsumoRepuestosServicio(Factura factura, IList<ServicioRepuesto> consumos)
+        {
+            if (factura == null) return "No hay una venta para guardar.";
+            if (!string.Equals(factura.TipoDocumento, "VENTA", StringComparison.OrdinalIgnoreCase))
+                return "El consumo real se confirma al registrar una venta.";
+            if (consumos == null) return "No se recibieron las cantidades usadas.";
+            foreach (var grupo in consumos.Where(x => x != null && x.CantidadUsada > 0m).GroupBy(x => x.RepuestoArticuloId))
+            {
+                ServicioRepuesto item = grupo.First();
+                decimal usado = grupo.Sum(x => x.CantidadUsada);
+                if (usado < 0m || Math.Round(usado, 2) != usado)
+                    return "La cantidad usada debe ser positiva y admite máximo dos decimales.";
+                if (usado > grupo.Min(x => x.StockActual))
+                    return "Stock insuficiente para " + item.NombreRepuesto + ". Disponible: " + grupo.Min(x => x.StockActual).ToString("0.##") + ".";
+                decimal enFactura = factura.Detalles.Where(d => d.Articulo is Repuesto && d.Articulo.ArticuloId == grupo.Key).Sum(d => d.Cantidad);
+                if (enFactura < usado)
+                    return "La cantidad usada de " + item.NombreRepuesto + " ya no está en el detalle de la venta. Agrégala nuevamente antes de guardar.";
+            }
+            // GuardarCompleto registra los detalles y descuenta el stock dentro de una transacción Oracle.
+            return GuardarDocumento(factura);
         }
 
         public decimal TotalVentas()

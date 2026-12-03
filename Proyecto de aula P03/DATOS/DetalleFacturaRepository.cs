@@ -104,7 +104,7 @@ namespace DATOS
             comando.BindByName = true;
             if (incluirFacturaId)
                 comando.Parameters.Add("p_factura_id", OracleDbType.Int32).Value = detalle.FacturaID;
-            comando.Parameters.Add("p_cantidad", OracleDbType.Int32).Value = detalle.Cantidad;
+            comando.Parameters.Add("p_cantidad", OracleDbType.Decimal).Value = detalle.Cantidad;
             comando.Parameters.Add("p_valor_unitario", OracleDbType.Decimal).Value = detalle.ValorUnitario;
             comando.Parameters.Add("p_valor_iva", OracleDbType.Decimal).Value = detalle.ValorIVA;
             comando.Parameters.Add("p_articulo_id", OracleDbType.Int32).Value = detalle.Articulo.ArticuloId;
@@ -129,7 +129,7 @@ namespace DATOS
                 ? (Articulo)new Repuesto { ArticuloId = articuloId, Nombre = nombreArticulo, PrecioVenta = precioVenta, PorcentajeIVA = porcentajeIva }
                 : new Servicio { ArticuloId = articuloId, Nombre = nombreArticulo, PrecioVenta = precioVenta, PorcentajeIVA = porcentajeIva };
 
-            DetalleFactura detalle = new DetalleFactura(Convert.ToInt32(reader["CANTIDAD"]), articulo)
+            DetalleFactura detalle = new DetalleFactura(Convert.ToDecimal(reader["CANTIDAD"]), articulo)
             {
                 DetalleFacturaID = Convert.ToInt32(reader["DETALLEFACTURAID"]),
                 FacturaID = Convert.ToInt32(reader["FACTURA_FACTURAID"]),
