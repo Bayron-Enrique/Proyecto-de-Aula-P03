@@ -334,6 +334,11 @@ namespace LOGICA
                 .ToList();
         }
 
+        public List<string> ObtenerCedulasParaInicioSesion()
+        {
+            return repositorio.ConsultarCedulasParaInicioSesion();
+        }
+
         public int TotalEmpleados()
         {
             SesionActual.ExigirAdministrador();
