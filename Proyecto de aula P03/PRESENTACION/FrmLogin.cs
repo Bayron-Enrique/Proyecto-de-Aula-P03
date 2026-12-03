@@ -67,8 +67,15 @@ namespace PRESENTACION
         //
         private void ConfigurarAutocompletadoCedulas()
         {
-            // El formulario de acceso no enumera las cuentas de Oracle.
-            cedulasRegistradas = new List<string>();
+            try
+            {
+                cedulasRegistradas = empleadoService.ObtenerCedulasParaInicioSesion();
+            }
+            catch
+            {
+                // Mantiene disponible el ingreso manual si falla la consulta.
+                cedulasRegistradas = new List<string>();
+            }
 
             // La lista se agrega al formulario (no al panel) para que ningún contenedor la recorte
             listaCedulas = new ListaSugerencias { Font = new Font("Segoe UI", 10.5f) };

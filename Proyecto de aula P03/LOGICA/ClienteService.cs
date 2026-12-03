@@ -90,7 +90,7 @@ namespace LOGICA
                     }
                 }
 
-                return $"se registro el cliente con cedula {cedula} desde la logica ...";
+                return $"se registro el cliente con cedula {cedula}";
             }
             catch (Exception ex)
             {
