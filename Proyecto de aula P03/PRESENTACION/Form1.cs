@@ -2,6 +2,7 @@
 using System;
 using System.ComponentModel;
 using System.Data;
+using System.Diagnostics;
 using System.Drawing;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -29,6 +30,9 @@ namespace PRESENTACION
         private Panel separadorCierre;
         private bool cambiandoVista;
         private bool cerrandoForm;
+        private int anchoInicialSidebar;
+        private int anchoObjetivoSidebar;
+        private readonly Stopwatch relojAnimacionSidebar = new Stopwatch();
         private readonly Empleado empleadoAutenticado;
         public event EventHandler SolicitarCierreSesion;
         public Empleado UsuarioActual { get { return empleadoAutenticado; } }
@@ -41,11 +45,17 @@ namespace PRESENTACION
         public Form1(Empleado empleado)
         {
             InitializeComponent();
+            ConfigurarTituloMarca();
             empleadoAutenticado = empleado;
             PrepararMenuLateral();
             CrearBotonesAdicionales();
             MostrarEmpleadoAutenticado();
             Load += (s, e) => MostrarPanelDashboard();
+            Shown += (s, e) =>
+            {
+                sidebar.AutoScrollPosition = Point.Empty;
+                AjustarAnchoMenu(sidebar.ClientSize.Width);
+            };
             FormClosing += (s, e) => cerrandoForm = true;
         }
 
@@ -67,7 +77,7 @@ namespace PRESENTACION
         private const uint RDW_FRAME = 0x0400;
 
         Color colorNormal = Color.FromArgb(23, 24, 29);
-        Color colorActivo = Color.FromArgb(85, 85, 85);
+        Color colorActivo = Color.FromArgb(29, 78, 216);
 
         private void Menu_Click(object sender, EventArgs e)
         {
@@ -75,100 +85,29 @@ namespace PRESENTACION
             AbrirModulo(() => new FrmAgenda());
         }
 
-        bool sidebarExpand = true;
-
         private void sidebarTransition_Tick(object sender, EventArgs e)
         {
-            sidebar.SuspendLayout();
+            double progreso = Math.Min(1d, relojAnimacionSidebar.Elapsed.TotalMilliseconds / 240d);
+            double avance = 1d - Math.Pow(1d - progreso, 3d);
+            int nuevoAncho = (int)Math.Round(anchoInicialSidebar +
+                (anchoObjetivoSidebar - anchoInicialSidebar) * avance);
 
-            if (sidebarExpand)
+            if (sidebar.Width != nuevoAncho)
+                sidebar.Width = nuevoAncho;
+
+            if (progreso >= 1d)
             {
-                sidebar.Width = Math.Max(57, sidebar.Width - 10);
-
-                PnPanel.Width = sidebar.Width;
-                menuContainer.Width = sidebar.Width;
-                pnServicio.Width = sidebar.Width;
-                pnVehiculos.Width = sidebar.Width;
-                pnClientes.Width = sidebar.Width;
-                pnConfiguracion.Width = sidebar.Width;
-
-                // AGREGADO
-                if (btnArticulosMenu != null)
-                {
-                    btnArticulosMenu.Parent.Width = sidebar.Width;
-                    btnFacturacionMenu.Parent.Width = sidebar.Width;
-                    btnEmpleadosMenu.Parent.Width = sidebar.Width;
-                    btnProveedoresMenu.Parent.Width = sidebar.Width;
-                    btnMantenimientoMenu.Parent.Width = sidebar.Width;
-                    btnCerrarSesionMenu.Parent.Width = sidebar.Width;
-                }
-
-                if (sidebar.Width < 150)
-                {
-                    button2.Text = "";
-                    btnAgenda.Text = "";
-                    btnServicio.Text = "";
-                    btnVehiculos.Text = "";
-                    btnClientes.Text = "";
-                    btnConfiguracion.Text = "";
-
-                    // AGREGADO
-                    btnArticulosMenu.Text = "";
-                    btnFacturacionMenu.Text = "";
-                    btnEmpleadosMenu.Text = "";
-                    btnProveedoresMenu.Text = "";
-                    btnMantenimientoMenu.Text = "";
-                    btnCerrarSesionMenu.Text = "";
-                }
-
-                if (sidebar.Width <= 57)
-                {
-                    sidebarExpand = false;
-                    sidebarTransition.Stop();
-
-                }
+                sidebar.Width = anchoObjetivoSidebar;
+                sidebarTransition.Stop();
+                relojAnimacionSidebar.Stop();
             }
-
-            else
-            {
-                sidebar.Width = Math.Min(251, sidebar.Width + 10);
-
-                PnPanel.Width = sidebar.Width;
-                menuContainer.Width = sidebar.Width;
-                pnServicio.Width = sidebar.Width;
-                pnVehiculos.Width = sidebar.Width;
-                pnClientes.Width = sidebar.Width;
-                pnConfiguracion.Width = sidebar.Width;
-
-                // AGREGADO
-                if (btnArticulosMenu != null)
-                {
-                    btnArticulosMenu.Parent.Width = sidebar.Width;
-                    btnFacturacionMenu.Parent.Width = sidebar.Width;
-                    btnEmpleadosMenu.Parent.Width = sidebar.Width;
-                    btnProveedoresMenu.Parent.Width = sidebar.Width;
-                    btnMantenimientoMenu.Parent.Width = sidebar.Width;
-                    btnCerrarSesionMenu.Parent.Width = sidebar.Width;
-                }
-
-                if (sidebar.Width >= 251)
-                {
-                    RellenarTexto();
-
-                    sidebarExpand = true;
-                    sidebarTransition.Stop();
-                }
-            }
-
-            AjustarAnchoMenu(sidebar.Width);
-            sidebar.ResumeLayout();
         }
 
         private void RellenarTexto()
         {
             button2.Text = "             Panel";
             btnAgenda.Text = "            Agenda";
-            btnServicio.Text = "           Facturación y Cotiz.";
+            btnServicio.Text = "            Facturación y Cotiz.";
             btnVehiculos.Text = "            Vehiculos";
             btnClientes.Text = "           Clientes";
 
@@ -177,12 +116,26 @@ namespace PRESENTACION
             btnEmpleadosMenu.Text = "           Empleados y cargos";
             btnProveedoresMenu.Text = "           Proveedores";
             btnMantenimientoMenu.Text = "           Mantenimiento";
-            btnCerrarSesionMenu.Text = "           Cerrar sesión";
+            btnCerrarSesionMenu.Text = "            Cerrar sesión";
         }
 
         private void btnHam_Click(object sender, EventArgs e)
         {
+            anchoInicialSidebar = sidebar.Width;
+            anchoObjetivoSidebar = sidebar.Width > 57 ? 57 : 251;
+            relojAnimacionSidebar.Restart();
             sidebarTransition.Start();
+        }
+
+        private void ConfigurarTituloMarca()
+        {
+            label2.Text = "GOT-";
+            label2.Font = new Font("Segoe UI Semibold", 10F, FontStyle.Bold);
+            label2.ForeColor = Color.FromArgb(23, 24, 29);
+            lblAuto.Text = "AUTO";
+            lblAuto.Font = label2.Font;
+            lblAuto.ForeColor = Color.FromArgb(29, 78, 216);
+            lblAuto.Location = new Point(label2.Right + 1, label2.Top);
         }
 
         private void btnSalir_Click(object sender, EventArgs e)
@@ -231,22 +184,16 @@ namespace PRESENTACION
 
         private void PintarBotonActivo(Button activo)
         {
-            button2.BackColor = colorNormal;
-            btnAgenda.BackColor = colorNormal;
-            btnServicio.BackColor = colorNormal;
-            btnVehiculos.BackColor = colorNormal;
-            btnClientes.BackColor = colorNormal;
-            btnConfiguracion.BackColor = colorNormal;
-
-            // AGREGADO
-            btnArticulosMenu.BackColor = colorNormal;
-            btnFacturacionMenu.BackColor = colorNormal;
-            btnEmpleadosMenu.BackColor = colorNormal;
-            btnProveedoresMenu.BackColor = colorNormal;
-            btnMantenimientoMenu.BackColor = colorNormal;
-            btnCerrarSesionMenu.BackColor = colorNormal;
-
+            Button[] botones = { button2, btnAgenda, btnServicio, btnVehiculos, btnClientes, btnConfiguracion,
+                btnArticulosMenu, btnFacturacionMenu, btnEmpleadosMenu, btnProveedoresMenu, btnMantenimientoMenu, btnCerrarSesionMenu };
+            foreach (Button boton in botones)
+            {
+                if (boton == null) continue;
+                boton.BackColor = colorNormal;
+                boton.FlatAppearance.MouseOverBackColor = Color.FromArgb(40, 40, 40);
+            }
             activo.BackColor = colorActivo;
+            activo.FlatAppearance.MouseOverBackColor = Color.FromArgb(37, 99, 235);
         }
 
         private void button2_Click(object sender, EventArgs e)
@@ -302,7 +249,7 @@ namespace PRESENTACION
             separadorCierre = new Panel { Width = 251, Height = 10, Margin = Padding.Empty };
             sidebar.Controls.Add(separadorCierre);
             sidebar.Controls.SetChildIndex(separadorCierre, sidebar.Controls.Count - 2);
-            btnCerrarSesionMenu.ForeColor = Color.FromArgb(225, 190, 190);
+            btnCerrarSesionMenu.ForeColor = Color.White;
             sidebar.SizeChanged += (s, e) => AjustarAnchoMenu(sidebar.Width);
             UniformarBotones();
             AjustarAnchoMenu(sidebar.Width);
@@ -326,6 +273,87 @@ namespace PRESENTACION
                     TextRenderer.DrawText(grafico, iconos[i], fuente, new Rectangle(0, 0, 26, 26), Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
                 boton.Image = icono;
                 boton.Disposed += (s, e) => icono.Dispose();
+            }
+
+            Image iconoPanel = CargarIcono("panel.png");
+            if (iconoPanel != null)
+            {
+                button2.Image = iconoPanel;
+                button2.Disposed += (s, e) => iconoPanel.Dispose();
+            }
+
+            Image iconoFactura = CargarIcono("facturacion.png");
+            if (iconoFactura != null)
+            {
+                btnServicio.Image = iconoFactura;
+                btnServicio.Disposed += (s, e) => iconoFactura.Dispose();
+            }
+
+            Image iconoClientes = CargarIcono("clientes.png");
+            if (iconoClientes != null)
+            {
+                btnClientes.Image = iconoClientes;
+                btnClientes.Disposed += (s, e) => iconoClientes.Dispose();
+            }
+
+            Image iconoEmpleados = CargarIcono("empleado.png");
+            if (iconoEmpleados != null)
+            {
+                btnEmpleadosMenu.Image = iconoEmpleados;
+                btnEmpleadosMenu.Disposed += (s, e) => iconoEmpleados.Dispose();
+            }
+
+            Image iconoCerrar = CargarIcono("cerrar-sesion.png");
+            if (iconoCerrar != null)
+            {
+                btnCerrarSesionMenu.Image = iconoCerrar;
+                btnCerrarSesionMenu.Disposed += (s, e) => iconoCerrar.Dispose();
+            }
+
+            Image iconoagenda = CargarIcono("agenda.png");
+            if (iconoagenda != null)
+            {
+                btnAgenda.Image = iconoagenda;
+                btnAgenda.Disposed += (s, e) => iconoagenda.Dispose();
+            }
+
+            Image iconoArticulos = CargarIcono("inventario.png");
+            if (iconoArticulos != null)
+            {
+                btnArticulosMenu.Image = iconoArticulos;
+                btnArticulosMenu.Disposed += (s, e) => iconoArticulos.Dispose();
+            }
+        }
+
+        private Image CargarIcono(string nombre)
+        {
+            string ruta = System.IO.Path.Combine(
+                Application.StartupPath,
+                "Iconos",
+                nombre
+            );
+
+            try
+            {
+                using (var original = Image.FromFile(ruta))
+                {
+                    // El espacio transparente a la derecha separa el icono del texto.
+                    var imagen = new Bitmap(38, 26);
+                    using (Graphics grafico = Graphics.FromImage(imagen))
+                    {
+                        grafico.Clear(Color.Transparent);
+                        grafico.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                        grafico.DrawImage(original, new Rectangle(0, 0, 26, 26));
+                    }
+                    return imagen;
+                }
+            }
+            catch (Exception ex) when (ex is System.IO.IOException ||
+                ex is UnauthorizedAccessException || ex is ArgumentException ||
+                ex is OutOfMemoryException || ex is System.Runtime.InteropServices.ExternalException)
+            {
+                System.Diagnostics.Trace.TraceWarning("No se pudo cargar el icono {0}: {1}", nombre, ex.Message);
+                return null; // Conservar el icono generado si falta la imagen o es invalida.
             }
         }
 
@@ -364,12 +392,30 @@ namespace PRESENTACION
                     if (boton == null) continue;
                     boton.Location = Point.Empty;
                     boton.Size = new Size(ancho, 53);
+                    boton.Padding = ancho < 150
+                        ? new Padding(6, 0, 0, 0)
+                        : new Padding(12, 0, 8, 0);
                     if (boton.Tag is string) boton.Text = ancho < 150 ? "" : (string)boton.Tag;
                 }
             }
             if (btnAgenda.Tag is string) btnAgenda.Text = ancho < 150 ? "" : (string)btnAgenda.Tag;
+            btnAgenda.Padding = ancho < 150
+                ? new Padding(6, 0, 0, 0)
+                : new Padding(12, 0, 8, 0);
             if (separadorCierre != null)
-                separadorCierre.Height = Math.Max(10, sidebar.ClientSize.Height - 10 * 53);
+            {
+                // Contar las opciones del perfil, incluso antes de mostrar el formulario:
+                // Visible puede ser false porque el formulario padre aun esta oculto.
+                Button[] opciones = { button2, btnAgenda, btnServicio, btnVehiculos,
+                    btnClientes, btnArticulosMenu, btnEmpleadosMenu, btnProveedoresMenu,
+                    btnMantenimientoMenu, btnCerrarSesionMenu };
+                int altoOpciones = opciones
+                    .Where(b => b != null && (SesionActual.EsAdministrador ||
+                        (b != btnEmpleadosMenu && b != btnProveedoresMenu)))
+                    .Sum(b => b.Parent.Height);
+                separadorCierre.Height = Math.Max(10,
+                    sidebar.ClientSize.Height - sidebar.Padding.Vertical - altoOpciones);
+            }
             sidebar.ResumeLayout();
         }
 
@@ -423,6 +469,7 @@ namespace PRESENTACION
         private void ActualizarAccesos()
         {
             btnEmpleadosMenu.Parent.Visible = btnProveedoresMenu.Parent.Visible = SesionActual.EsAdministrador;
+            if (separadorCierre != null) AjustarAnchoMenu(sidebar.Width);
             if (labelUsuario != null) labelUsuario.Text = TextoUsuario();
         }
 

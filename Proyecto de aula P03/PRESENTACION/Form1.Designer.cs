@@ -34,6 +34,7 @@ namespace PRESENTACION
             this.btnSalir = new System.Windows.Forms.Button();
             this.btnHam = new System.Windows.Forms.PictureBox();
             this.btnMaximizar = new System.Windows.Forms.Button();
+            this.lblAuto = new System.Windows.Forms.Label();
             this.label2 = new System.Windows.Forms.Label();
             this.btnMinimizar = new System.Windows.Forms.Button();
             this.sidebar = new System.Windows.Forms.FlowLayoutPanel();
@@ -76,6 +77,7 @@ namespace PRESENTACION
             this.pnBarraSuperior.Controls.Add(this.btnSalir);
             this.pnBarraSuperior.Controls.Add(this.btnHam);
             this.pnBarraSuperior.Controls.Add(this.btnMaximizar);
+            this.pnBarraSuperior.Controls.Add(this.lblAuto);
             this.pnBarraSuperior.Controls.Add(this.label2);
             this.pnBarraSuperior.Controls.Add(this.btnMinimizar);
             this.pnBarraSuperior.Dock = System.Windows.Forms.DockStyle.Top;
@@ -126,6 +128,18 @@ namespace PRESENTACION
             this.btnMaximizar.UseVisualStyleBackColor = false;
             this.btnMaximizar.Click += new System.EventHandler(this.btnMaximizar_Click);
             // 
+            // lblAuto
+            // 
+            this.lblAuto.AutoSize = true;
+            this.lblAuto.Font = new System.Drawing.Font("Segoe UI Semibold", 10F, System.Drawing.FontStyle.Bold);
+            this.lblAuto.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(29)))), ((int)(((byte)(78)))), ((int)(((byte)(216)))));
+            this.lblAuto.Location = new System.Drawing.Point(88, 9);
+            this.lblAuto.Name = "lblAuto";
+            this.lblAuto.Padding = new System.Windows.Forms.Padding(0, 10, 0, 0);
+            this.lblAuto.Size = new System.Drawing.Size(54, 33);
+            this.lblAuto.TabIndex = 5;
+            this.lblAuto.Text = "AUTO";
+            // 
             // label2
             // 
             this.label2.AutoSize = true;
@@ -133,9 +147,9 @@ namespace PRESENTACION
             this.label2.Location = new System.Drawing.Point(53, 9);
             this.label2.Name = "label2";
             this.label2.Padding = new System.Windows.Forms.Padding(0, 10, 0, 0);
-            this.label2.Size = new System.Drawing.Size(83, 27);
+            this.label2.Size = new System.Drawing.Size(51, 30);
             this.label2.TabIndex = 1;
-            this.label2.Text = "GOT-AUTO";
+            this.label2.Text = "GOT-";
             // 
             // btnMinimizar
             // 
@@ -443,6 +457,7 @@ namespace PRESENTACION
             this.Controls.Add(this.pnBarraSuperior);
             this.ForeColor = System.Drawing.Color.Black;
             this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.None;
+            this.Icon = ((System.Drawing.Icon)(resources.GetObject("$this.Icon")));
             this.IsMdiContainer = true;
             this.Name = "Form1";
             this.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
@@ -468,6 +483,7 @@ namespace PRESENTACION
         private System.Windows.Forms.Panel pnBarraSuperior;
         private System.Windows.Forms.FlowLayoutPanel sidebar;
         private System.Windows.Forms.Label label2;
+        private System.Windows.Forms.Label lblAuto;
         private System.Windows.Forms.PictureBox btnHam;
         private System.Windows.Forms.Panel pnServicio;
         private System.Windows.Forms.Button btnServicio;
