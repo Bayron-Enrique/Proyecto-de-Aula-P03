@@ -165,7 +165,7 @@ namespace LOGICA
                     continue;
                 }
 
-                bool pagoParcial = periodo.PagoPrevio > 0 && periodo.PagoPrevio < Redondear(prestacion);
+                bool pagoParcial = periodo.PagoPrevio > 0 && periodo.PagoPrevio < RedondearImporte(prestacion);
                 Requerir(!pagoParcial || periodo.InteresesCausadosVerificados.HasValue,
                     "En " + etiqueta + " hay un pago parcial de cesantías. Ingresa los intereses causados verificados y explica las liquidaciones parciales en el soporte.");
                 decimal intereses = periodo.InteresesCausadosVerificados ?? (prestacion * 0.12m * causados / 360m);
@@ -252,8 +252,8 @@ namespace LOGICA
 
         private static void Agregar(List<ConceptoLiquidacion> detalle, string nombre, string periodo, decimal? baseMensual, decimal? dias, decimal causado, decimal pagado)
         {
-            decimal valor = Redondear(causado);
-            decimal previo = Redondear(pagado);
+            decimal valor = RedondearImporte(causado);
+            decimal previo = RedondearImporte(pagado);
             ValidarMonto(valor, nombre);
             Requerir(previo <= valor, "El pago previo de " + nombre + " " + periodo + " supera el valor causado. Verifica el período y sus bases.");
             detalle.Add(new ConceptoLiquidacion { Concepto = nombre, Periodo = periodo, BaseMensual = baseMensual, Dias = dias,
@@ -286,7 +286,12 @@ namespace LOGICA
                 lista.Add(new PeriodoLaboral { Desde = ingreso > inicio ? ingreso : inicio, Hasta = retiro < fin ? retiro : fin, EsPrima = prima });
         }
 
-        private static decimal Redondear(decimal monto) => Math.Round(monto, 2, MidpointRounding.AwayFromZero);
+        // Deja un importe en centavos. Si queda justo entre dos centavos,
+        // elige el que se aleja de cero; por ejemplo, 1.235 pasa a 1.24.
+        private static decimal RedondearImporte(decimal importe)
+        {
+            return decimal.Round(importe, 2, MidpointRounding.AwayFromZero);
+        }
 
         private static void ValidarFechas(DateTime inicio, DateTime fin)
         {
@@ -295,7 +300,12 @@ namespace LOGICA
 
         private static void ValidarMonto(decimal monto, string concepto)
         {
-            Requerir(monto >= 0 && monto <= Maximo && monto == Redondear(monto), concepto + " debe ser un monto no negativo con hasta dos decimales.");
+            Requerir(monto >= 0 && monto <= Maximo && TieneMaximoDosDecimales(monto), concepto + " debe ser un monto no negativo con hasta dos decimales.");
+        }
+
+        private static bool TieneMaximoDosDecimales(decimal importe)
+        {
+            return importe == RedondearImporte(importe);
         }
 
         private static void Requerir(bool condicion, string mensaje)

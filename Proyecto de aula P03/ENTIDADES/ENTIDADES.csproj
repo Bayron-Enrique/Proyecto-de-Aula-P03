@@ -138,6 +138,13 @@
     <Compile Include="Factura\DetalleFactura.cs" />
     <Compile Include="Persona\Empleado.cs" />
     <Compile Include="Persona\LiquidacionEmpleado.cs" />
+    <Compile Include="Persona\TipoContratoLaboral.cs" />
+    <Compile Include="Persona\MotivoRetiro.cs" />
+    <Compile Include="Persona\RegimenLaboral.cs" />
+    <Compile Include="Persona\TipoPartidaLaboral.cs" />
+    <Compile Include="Persona\PeriodoLaboral.cs" />
+    <Compile Include="Persona\PartidaLaboral.cs" />
+    <Compile Include="Persona\ConceptoLiquidacion.cs" />
     <Compile Include="Factura\Factura.cs" />
     <Compile Include="NotificacionMantenimiento.cs" />
     <Compile Include="Persona\Persona.cs" />

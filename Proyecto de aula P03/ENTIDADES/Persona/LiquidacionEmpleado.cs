@@ -3,11 +3,6 @@ using System.Collections.Generic;
 
 namespace ENTIDADES
 {
-    public enum TipoContratoLaboral { Indefinido, Fijo, ObraLabor }
-    public enum MotivoRetiro { Renuncia, MutuoAcuerdo, Vencimiento, FinObra, JustaCausa, SinJustaCausa, Revision }
-    public enum RegimenLaboral { Ordinario, Integral, Especial, PrestacionServicios }
-    public enum TipoPartidaLaboral { FactorBase, HorasExtras, Recargos, Comisiones, OtroSalarial, OtraObligacion, Deduccion }
-
     public sealed class LiquidacionEmpleado
     {
         public int Id { get; set; }
@@ -52,38 +47,5 @@ namespace ENTIDADES
         public string VersionReglas { get; set; }
         public DateTime FechaRegistro { get; set; }
         public string Responsable { get; set; }
-    }
-
-    public sealed class PeriodoLaboral
-    {
-        public bool EsPrima { get; set; }
-        public DateTime Desde { get; set; }
-        public DateTime Hasta { get; set; }
-        public decimal BaseSalarial { get; set; }
-        public decimal? Auxilio { get; set; }
-        public int DiasExcluidos { get; set; }
-        public int? DiasVerificados { get; set; }
-        public decimal PagoPrevio { get; set; }
-        public decimal InteresesPagados { get; set; }
-        public decimal? InteresesCausadosVerificados { get; set; }
-        public string Soporte { get; set; }
-    }
-
-    public sealed class PartidaLaboral
-    {
-        public TipoPartidaLaboral Tipo { get; set; }
-        public string Soporte { get; set; }
-        public decimal Valor { get; set; }
-    }
-
-    public sealed class ConceptoLiquidacion
-    {
-        public string Concepto { get; set; }
-        public string Periodo { get; set; }
-        public decimal? BaseMensual { get; set; }
-        public decimal? Dias { get; set; }
-        public decimal Causado { get; set; }
-        public decimal Pagado { get; set; }
-        public decimal Pendiente { get; set; }
     }
 }
