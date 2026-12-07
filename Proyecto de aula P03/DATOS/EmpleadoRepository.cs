@@ -65,6 +65,22 @@ namespace DATOS
             return empleados;
         }
 
+        public List<string> ConsultarCedulasParaInicioSesion()
+        {
+            const string sql = @"SELECT E.CEDULA FROM TALLER.EMPLEADO E
+                JOIN TALLER.PERSONA P ON P.CEDULA = E.CEDULA
+                ORDER BY P.PRIMER_APELLIDO, P.PRIMER_NOMBRE";
+            var cedulas = new List<string>();
+            using (OracleConnection conexion = ObtenerConexion())
+            using (OracleCommand comando = new OracleCommand(sql, conexion))
+            {
+                conexion.Open();
+                using (OracleDataReader lector = comando.ExecuteReader())
+                    while (lector.Read()) cedulas.Add(lector.GetString(0).Trim());
+            }
+            return cedulas;
+        }
+
         public List<Empleado> ConsultarParaAsignacion()
         {
             const string sql = @"SELECT E.CEDULA, P.PRIMER_NOMBRE, P.SEGUNDO_NOMBRE, P.PRIMER_APELLIDO, P.SEGUNDO_APELLIDO,

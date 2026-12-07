@@ -503,20 +503,21 @@ namespace PRESENTACION
             this.btnClaveEmpleado.TabIndex = 3;
             this.btnClaveEmpleado.Text = "Restablecer clave";
             this.btnClaveEmpleado.UseVisualStyleBackColor = false;
-            //
+            // 
             // btnLiquidarEmpleado
-            //
-            this.btnLiquidarEmpleado.Name = "btnLiquidarEmpleado";
-            this.btnLiquidarEmpleado.Text = "Liquidar empleado";
-            this.btnLiquidarEmpleado.Size = new System.Drawing.Size(142, 32);
-            this.btnLiquidarEmpleado.Margin = new System.Windows.Forms.Padding(0, 3, 8, 3);
-            this.btnLiquidarEmpleado.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.btnLiquidarEmpleado.FlatAppearance.BorderSize = 0;
-            this.btnLiquidarEmpleado.BackColor = System.Drawing.Color.FromArgb(239, 246, 255);
-            this.btnLiquidarEmpleado.ForeColor = System.Drawing.Color.FromArgb(30, 64, 175);
-            this.btnLiquidarEmpleado.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold);
+            // 
+            this.btnLiquidarEmpleado.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(239)))), ((int)(((byte)(246)))), ((int)(((byte)(255)))));
             this.btnLiquidarEmpleado.Cursor = System.Windows.Forms.Cursors.Hand;
+            this.btnLiquidarEmpleado.FlatAppearance.BorderSize = 0;
+            this.btnLiquidarEmpleado.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.btnLiquidarEmpleado.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold);
+            this.btnLiquidarEmpleado.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(30)))), ((int)(((byte)(64)))), ((int)(((byte)(175)))));
+            this.btnLiquidarEmpleado.Location = new System.Drawing.Point(462, 9);
+            this.btnLiquidarEmpleado.Margin = new System.Windows.Forms.Padding(0, 3, 8, 3);
+            this.btnLiquidarEmpleado.Name = "btnLiquidarEmpleado";
+            this.btnLiquidarEmpleado.Size = new System.Drawing.Size(142, 32);
             this.btnLiquidarEmpleado.TabIndex = 4;
+            this.btnLiquidarEmpleado.Text = "Liquidar empleado";
             this.btnLiquidarEmpleado.UseVisualStyleBackColor = false;
             // 
             // editorEmpleadoCampos

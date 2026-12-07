@@ -23,9 +23,9 @@ namespace PRESENTACION
         private void InitializeComponent()
         {
             this.components = new System.ComponentModel.Container();
-            System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle10 = new System.Windows.Forms.DataGridViewCellStyle();
-            System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle11 = new System.Windows.Forms.DataGridViewCellStyle();
-            System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle12 = new System.Windows.Forms.DataGridViewCellStyle();
+            System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle1 = new System.Windows.Forms.DataGridViewCellStyle();
+            System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle2 = new System.Windows.Forms.DataGridViewCellStyle();
+            System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle3 = new System.Windows.Forms.DataGridViewCellStyle();
             this.errores = new System.Windows.Forms.ErrorProvider(this.components);
             this.encabezado = new System.Windows.Forms.Panel();
             this.lblTitulo = new System.Windows.Forms.Label();
@@ -70,8 +70,8 @@ namespace PRESENTACION
             this.lblCmbFiltroEstado = new System.Windows.Forms.Label();
             this.listadoCitasTitulo = new System.Windows.Forms.Label();
             this.pnlSugerencias = new System.Windows.Forms.Panel();
-            this.lblSinSugerencias = new System.Windows.Forms.Label();
             this.lstSugerencias = new System.Windows.Forms.ListBox();
+            this.lblSinSugerencias = new System.Windows.Forms.Label();
             ((System.ComponentModel.ISupportInitialize)(this.errores)).BeginInit();
             this.encabezado.SuspendLayout();
             this.editorCita.SuspendLayout();
@@ -507,19 +507,19 @@ namespace PRESENTACION
             this.grid.AllowUserToAddRows = false;
             this.grid.AllowUserToDeleteRows = false;
             this.grid.AllowUserToResizeRows = false;
-            dataGridViewCellStyle10.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(248)))), ((int)(((byte)(250)))), ((int)(((byte)(252)))));
-            this.grid.AlternatingRowsDefaultCellStyle = dataGridViewCellStyle10;
+            dataGridViewCellStyle1.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(248)))), ((int)(((byte)(250)))), ((int)(((byte)(252)))));
+            this.grid.AlternatingRowsDefaultCellStyle = dataGridViewCellStyle1;
             this.grid.AutoSizeColumnsMode = System.Windows.Forms.DataGridViewAutoSizeColumnsMode.Fill;
             this.grid.BackgroundColor = System.Drawing.Color.White;
             this.grid.BorderStyle = System.Windows.Forms.BorderStyle.None;
             this.grid.CellBorderStyle = System.Windows.Forms.DataGridViewCellBorderStyle.SingleHorizontal;
             this.grid.ColumnHeadersBorderStyle = System.Windows.Forms.DataGridViewHeaderBorderStyle.None;
-            dataGridViewCellStyle11.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(23)))), ((int)(((byte)(24)))), ((int)(((byte)(29)))));
-            dataGridViewCellStyle11.Font = new System.Drawing.Font("Segoe UI", 9F);
-            dataGridViewCellStyle11.ForeColor = System.Drawing.Color.White;
-            dataGridViewCellStyle11.Padding = new System.Windows.Forms.Padding(5, 0, 2, 0);
-            dataGridViewCellStyle11.WrapMode = System.Windows.Forms.DataGridViewTriState.True;
-            this.grid.ColumnHeadersDefaultCellStyle = dataGridViewCellStyle11;
+            dataGridViewCellStyle2.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(23)))), ((int)(((byte)(24)))), ((int)(((byte)(29)))));
+            dataGridViewCellStyle2.Font = new System.Drawing.Font("Segoe UI", 9F);
+            dataGridViewCellStyle2.ForeColor = System.Drawing.Color.White;
+            dataGridViewCellStyle2.Padding = new System.Windows.Forms.Padding(5, 0, 2, 0);
+            dataGridViewCellStyle2.WrapMode = System.Windows.Forms.DataGridViewTriState.True;
+            this.grid.ColumnHeadersDefaultCellStyle = dataGridViewCellStyle2;
             this.grid.ColumnHeadersHeight = 35;
             this.grid.ColumnHeadersHeightSizeMode = System.Windows.Forms.DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
             this.grid.Columns.AddRange(new System.Windows.Forms.DataGridViewColumn[] {
@@ -532,15 +532,15 @@ namespace PRESENTACION
             this.gridColServicio,
             this.gridColEstado,
             this.gridColComentario});
-            dataGridViewCellStyle12.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleLeft;
-            dataGridViewCellStyle12.BackColor = System.Drawing.Color.White;
-            dataGridViewCellStyle12.Font = new System.Drawing.Font("Segoe UI", 9F);
-            dataGridViewCellStyle12.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(17)))), ((int)(((byte)(24)))), ((int)(((byte)(39)))));
-            dataGridViewCellStyle12.Padding = new System.Windows.Forms.Padding(5, 0, 3, 0);
-            dataGridViewCellStyle12.SelectionBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(37)))), ((int)(((byte)(99)))), ((int)(((byte)(235)))));
-            dataGridViewCellStyle12.SelectionForeColor = System.Drawing.Color.White;
-            dataGridViewCellStyle12.WrapMode = System.Windows.Forms.DataGridViewTriState.False;
-            this.grid.DefaultCellStyle = dataGridViewCellStyle12;
+            dataGridViewCellStyle3.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleLeft;
+            dataGridViewCellStyle3.BackColor = System.Drawing.Color.White;
+            dataGridViewCellStyle3.Font = new System.Drawing.Font("Segoe UI", 9F);
+            dataGridViewCellStyle3.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(17)))), ((int)(((byte)(24)))), ((int)(((byte)(39)))));
+            dataGridViewCellStyle3.Padding = new System.Windows.Forms.Padding(5, 0, 3, 0);
+            dataGridViewCellStyle3.SelectionBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(37)))), ((int)(((byte)(99)))), ((int)(((byte)(235)))));
+            dataGridViewCellStyle3.SelectionForeColor = System.Drawing.Color.White;
+            dataGridViewCellStyle3.WrapMode = System.Windows.Forms.DataGridViewTriState.False;
+            this.grid.DefaultCellStyle = dataGridViewCellStyle3;
             this.grid.Dock = System.Windows.Forms.DockStyle.Fill;
             this.grid.EnableHeadersVisualStyles = false;
             this.grid.GridColor = System.Drawing.Color.FromArgb(((int)(((byte)(219)))), ((int)(((byte)(227)))), ((int)(((byte)(238)))));
@@ -719,19 +719,6 @@ namespace PRESENTACION
             this.pnlSugerencias.Size = new System.Drawing.Size(330, 170);
             this.pnlSugerencias.TabIndex = 4;
             // 
-            // lblSinSugerencias
-            // 
-            this.lblSinSugerencias.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.lblSinSugerencias.Font = new System.Drawing.Font("Segoe UI", 9F);
-            this.lblSinSugerencias.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(100)))), ((int)(((byte)(116)))), ((int)(((byte)(139)))));
-            this.lblSinSugerencias.Location = new System.Drawing.Point(0, 0);
-            this.lblSinSugerencias.Name = "lblSinSugerencias";
-            this.lblSinSugerencias.Size = new System.Drawing.Size(328, 168);
-            this.lblSinSugerencias.TabIndex = 1;
-            this.lblSinSugerencias.Text = "No se encontraron resultados";
-            this.lblSinSugerencias.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
-            this.lblSinSugerencias.Visible = false;
-            // 
             // lstSugerencias
             // 
             this.lstSugerencias.BackColor = System.Drawing.Color.White;
@@ -749,6 +736,19 @@ namespace PRESENTACION
             this.lstSugerencias.TabIndex = 0;
             this.lstSugerencias.TabStop = false;
             this.lstSugerencias.DrawItem += new System.Windows.Forms.DrawItemEventHandler(this.lstSugerencias_DrawItem);
+            // 
+            // lblSinSugerencias
+            // 
+            this.lblSinSugerencias.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.lblSinSugerencias.Font = new System.Drawing.Font("Segoe UI", 9F);
+            this.lblSinSugerencias.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(100)))), ((int)(((byte)(116)))), ((int)(((byte)(139)))));
+            this.lblSinSugerencias.Location = new System.Drawing.Point(0, 0);
+            this.lblSinSugerencias.Name = "lblSinSugerencias";
+            this.lblSinSugerencias.Size = new System.Drawing.Size(328, 168);
+            this.lblSinSugerencias.TabIndex = 1;
+            this.lblSinSugerencias.Text = "No se encontraron resultados";
+            this.lblSinSugerencias.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
+            this.lblSinSugerencias.Visible = false;
             // 
             // FrmAgenda
             // 
